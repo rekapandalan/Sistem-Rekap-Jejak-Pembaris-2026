@@ -11,110 +11,111 @@
 <body class="rekap-body" data-parity="genap">
 
   <!-- =====================================================
-       HEADER GELAP (MERAH MARUN GANJIL / BIRU TUA GENAP)
+       HEADER GELAP TERPADU (BADGE URUT + WAKTU + NAVIGASI)
        ===================================================== -->
   <header class="rekap-header">
-    <div class="rekap-brand">
-      <div class="rekap-brand-logos">
-        <img class="rekap-logo-img" src="logo jejak pembaris.jpeg" alt="Logo Jejak Pembaris">
-        <img class="rekap-logo-img" src="LOGO REKAPANDALAN.png" alt="Logo Rekap Andalan">
+    <!-- Kiri: Badge Nomor Urut Berpendar + Nama Sekolah & Status -->
+    <div class="rekap-header-left">
+      <div class="urut-badge" aria-label="Nomor urut tampil tim">
+        <span class="urut-badge-label">URUT</span>
+        <span id="headerUrutNo" class="urut-badge-no tabular">--</span>
       </div>
-      <div class="rekap-brand-info">
-        <strong>LOBB JEJAK PEMBARIS</strong>
-        <div class="rekap-brand-sub">
-          <span id="roleParityBadge" class="rekap-parity-pill">REKAP</span>
+
+      <div class="rekap-team-info">
+        <div class="rekap-brand-eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>LOBB JEJAK PEMBARIS &bull; Rekap Andalan</span>
+        </div>
+        <h1 id="headerSchoolName" class="rekap-school-name">Memuat tim...</h1>
+        <div class="rekap-status-line">
+          <span class="status-rekap-label">
+            Status Rekap: <strong id="teamSaveStatus">0 / 2 Form Tersimpan</strong>
+          </span>
+          <span id="draftBadge" class="badge badge-warn hidden">Perubahan belum disimpan</span>
         </div>
       </div>
     </div>
 
-    <!-- Box WAKTU TAMPIL (MAX 6:00) -->
-    <div class="waktu-box" aria-label="Waktu Tampil Tim">
+    <!-- Tengah: 1 Card Waktu Tampil Tunggal Minimalis -->
+    <div id="waktuBox" class="waktu-box is-idle" aria-label="Waktu Tampil Tim">
       <span class="waktu-box-label">WAKTU TAMPIL (MAX 6:00)</span>
       <div class="waktu-box-controls">
         <input
-          type="number"
-          id="waktuMenitInput"
-          class="waktu-input"
-          min="0"
-          max="59"
-          value="0"
+          type="text"
+          id="waktuInput"
+          class="waktu-input tabular"
+          value="0:00"
+          placeholder="0:00"
+          maxlength="5"
           inputmode="numeric"
-          aria-label="Menit tampil"
+          autocomplete="off"
+          aria-label="Waktu tampil format menit:detik"
           disabled
         >
-        <span class="waktu-sep">:</span>
-        <input
-          type="number"
-          id="waktuDetikInput"
-          class="waktu-input"
-          min="0"
-          max="59"
-          value="00"
-          inputmode="numeric"
-          aria-label="Detik tampil"
-          disabled
-        >
-        <button type="button" id="saveWaktuBtn" class="waktu-save-btn" disabled>Simpan</button>
-        <span id="waktuStatusPill" class="waktu-status-pill">0:00</span>
+        <button type="button" id="saveWaktuBtn" class="waktu-save-btn" disabled>Simpan Waktu</button>
       </div>
     </div>
 
-    <div class="rekap-header-actions">
-      <button type="button" id="refreshBtn" class="btn btn-ghost-light btn-sm" title="Muat ulang data">
-        Refresh
-      </button>
-      <button type="button" id="logoutBtn" class="btn btn-ghost-light btn-sm">
-        Keluar
-      </button>
+    <!-- Kanan: Tingkat/Parity/Keluar (atas) + Dropdown/Refresh/Back/Next (bawah) -->
+    <div class="rekap-header-right">
+      <div class="header-top-row">
+        <div class="level-tabs" role="tablist" aria-label="Pilih Tingkat">
+          <button type="button" class="level-btn active" data-level="SD" role="tab" aria-selected="true">SD/MI</button>
+          <button type="button" class="level-btn" data-level="SMP" role="tab" aria-selected="false">SMP/MTs</button>
+          <button type="button" class="level-btn" data-level="SMA" role="tab" aria-selected="false">SMA/SMK/MA</button>
+        </div>
+        <span id="roleParityBadge" class="rekap-parity-pill">REKAP</span>
+        <button type="button" id="logoutBtn" class="header-pill-btn header-logout-btn">
+          Keluar
+        </button>
+      </div>
+
+      <div class="header-nav-row" aria-label="Navigasi Sekolah">
+        <select id="teamSelect" class="select team-select" aria-label="Pilih tim" disabled>
+          <option value="">Memuat daftar tim...</option>
+        </select>
+        <button
+          type="button"
+          id="refreshBtn"
+          class="header-icon-btn"
+          title="Muat ulang data"
+          aria-label="Muat ulang data"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+        </button>
+        <button type="button" id="prevTeamBtn" class="team-nav-btn team-nav-back" aria-label="Tim sebelumnya" disabled>
+          &larr; Back
+        </button>
+        <button type="button" id="nextTeamBtn" class="team-nav-btn team-nav-next" aria-label="Tim berikutnya" disabled>
+          Next &rarr;
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- =====================================================
-       TOOLBAR PILIH TINGKAT & NOMOR TIM
-       ===================================================== -->
-  <section class="rekap-toolbar" aria-label="Navigasi Tingkat dan Tim">
-    <div class="toolbar-group">
-      <div class="level-tabs" role="tablist" aria-label="Pilih Tingkat">
-        <button type="button" class="level-btn active" data-level="SD" role="tab" aria-selected="true">SD/MI</button>
-        <button type="button" class="level-btn" data-level="SMP" role="tab" aria-selected="false">SMP/MTs</button>
-        <button type="button" class="level-btn" data-level="SMA" role="tab" aria-selected="false">SMA/SMK/MA</button>
-      </div>
-
-      <div class="team-nav-group">
-        <button type="button" id="prevTeamBtn" class="team-nav-btn" aria-label="Tim sebelumnya" disabled>&lsaquo;</button>
-        <select id="teamSelect" class="select team-select" aria-label="Pilih tim">
-          <option value="">Memuat daftar tim...</option>
-        </select>
-        <button type="button" id="nextTeamBtn" class="team-nav-btn" aria-label="Tim berikutnya" disabled>&rsaquo;</button>
-      </div>
-    </div>
-
-    <div class="team-status-strip">
-      <span id="teamSaveStatus" class="badge badge-neutral">Belum dipilih</span>
-      <span id="draftBadge" class="badge badge-warn hidden">Perubahan belum disimpan</span>
-    </div>
-  </section>
-
-  <!-- =====================================================
-       4 TAB HORIZONTAL SPREADSHEET-STYLE
+       4 TAB HORIZONTAL FULL-WIDTH
        ===================================================== -->
   <nav class="sheet-tabs-wrap" aria-label="Tab Penilaian">
     <div class="sheet-tabs" role="tablist">
       <button type="button" class="sheet-tab active" data-tab="j1" role="tab" aria-selected="true">
         <span id="tabJ1Label">PBB &amp; Danton &bull; J1</span>
-        <span id="tabJ1Count" class="tab-count">0/0</span>
+        <span id="tabJ1Count" class="tab-count tabular">0/0</span>
       </button>
       <button type="button" class="sheet-tab" data-tab="j2" role="tab" aria-selected="false">
         <span id="tabJ2Label">PBB &amp; Danton &bull; J2</span>
-        <span id="tabJ2Count" class="tab-count">0/0</span>
+        <span id="tabJ2Count" class="tab-count tabular">0/0</span>
       </button>
       <button type="button" class="sheet-tab" data-tab="minus" role="tab" aria-selected="false">
         <span>Pengurangan Poin</span>
-        <span id="tabMinusCount" class="tab-count">0</span>
+        <span id="tabMinusCount" class="tab-count tabular">0</span>
       </button>
       <button type="button" class="sheet-tab" data-tab="rekap" role="tab" aria-selected="false">
         <span>Rekap Nilai</span>
-        <span id="tabRekapTotal" class="tab-count">0</span>
+        <span id="tabRekapTotal" class="tab-count tabular">0</span>
       </button>
     </div>
   </nav>
@@ -136,36 +137,33 @@
     <div id="emptyPanel" class="panel-card hidden">
       <div class="empty-state">
         <strong>Pilih tim terlebih dahulu</strong>
-        Gunakan pilihan tingkat dan nomor tampil di atas untuk mulai mengisi nilai.
+        Gunakan pilihan tingkat dan nomor urut di header atas untuk mulai mengisi nilai.
       </div>
     </div>
 
     <!-- TAB 1: PBB & DANTON JURI 1 -->
     <section id="panelJ1" class="panel-card hidden" role="tabpanel" aria-label="Penilaian Juri 1">
+      <!-- Bar judul terpisah agar ikut tergulung saat scroll (Opsi A) -->
       <div class="panel-header">
-        <div>
+        <div class="panel-header-info">
           <h2 id="headingJ1">PBB &amp; Danton &bull; Juri 1</h2>
-          <span class="panel-subtitle" id="subHeadingJ1">Klik nilai langsung pada baris atau gunakan keyboard.</span>
+          <span class="panel-subtitle" id="subHeadingJ1">Pilih nilai langsung pada baris atau gunakan keyboard.</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="panel-header-actions">
           <span id="j1ProgressBadge" class="badge badge-accent tabular">0/0 Terisi</span>
+          <button type="button" id="resetJ1Btn" class="btn btn-sm btn-reset-tab" data-action="reset-tab" data-juri="j1" title="Batalkan perubahan sementara J1">
+            Reset
+          </button>
           <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
         </div>
       </div>
 
-      <div class="kbd-hint-bar">
-        <span>Navigasi cepat:</span>
-        <span><kbd class="kbd-key">&uarr;</kbd> <kbd class="kbd-key">&darr;</kbd> <kbd class="kbd-key">&larr;</kbd> <kbd class="kbd-key">&rarr;</kbd> Pindah sel</span>
-        <span><kbd class="kbd-key">0</kbd> Nol</span>
-        <span><kbd class="kbd-key">K</kbd> <kbd class="kbd-key">C</kbd> <kbd class="kbd-key">B</kbd> <kbd class="kbd-key">S</kbd> Pilih kategori</span>
-        <span><kbd class="kbd-key">Enter</kbd> Pilih &amp; turun baris</span>
-      </div>
-
+      <!-- Tabel nilai dengan thead sticky di atas layar -->
       <div id="matrixJ1Wrap" class="matrix-wrap"></div>
 
       <div class="panel-footer">
         <span id="j1SubtotalText" class="panel-subtitle tabular">Subtotal J1: PBB 0 &bull; Danton 0</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="panel-footer-actions">
           <button type="button" class="btn btn-sm" data-goto-tab="j2">Lanjut ke J2 &rarr;</button>
           <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
         </div>
@@ -174,30 +172,27 @@
 
     <!-- TAB 2: PBB & DANTON JURI 2 -->
     <section id="panelJ2" class="panel-card hidden" role="tabpanel" aria-label="Penilaian Juri 2">
+      <!-- Bar judul terpisah agar ikut tergulung saat scroll (Opsi A) -->
       <div class="panel-header">
-        <div>
+        <div class="panel-header-info">
           <h2 id="headingJ2">PBB &amp; Danton &bull; Juri 2</h2>
-          <span class="panel-subtitle" id="subHeadingJ2">Klik nilai langsung pada baris atau gunakan keyboard.</span>
+          <span class="panel-subtitle" id="subHeadingJ2">Pilih nilai langsung pada baris atau gunakan keyboard.</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="panel-header-actions">
           <span id="j2ProgressBadge" class="badge badge-accent tabular">0/0 Terisi</span>
+          <button type="button" id="resetJ2Btn" class="btn btn-sm btn-reset-tab" data-action="reset-tab" data-juri="j2" title="Batalkan perubahan sementara J2">
+            Reset
+          </button>
           <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
         </div>
       </div>
 
-      <div class="kbd-hint-bar">
-        <span>Navigasi cepat:</span>
-        <span><kbd class="kbd-key">&uarr;</kbd> <kbd class="kbd-key">&darr;</kbd> <kbd class="kbd-key">&larr;</kbd> <kbd class="kbd-key">&rarr;</kbd> Pindah sel</span>
-        <span><kbd class="kbd-key">0</kbd> Nol</span>
-        <span><kbd class="kbd-key">K</kbd> <kbd class="kbd-key">C</kbd> <kbd class="kbd-key">B</kbd> <kbd class="kbd-key">S</kbd> Pilih kategori</span>
-        <span><kbd class="kbd-key">Enter</kbd> Pilih &amp; turun baris</span>
-      </div>
-
+      <!-- Tabel nilai dengan thead sticky di atas layar -->
       <div id="matrixJ2Wrap" class="matrix-wrap"></div>
 
       <div class="panel-footer">
         <span id="j2SubtotalText" class="panel-subtitle tabular">Subtotal J2: PBB 0 &bull; Danton 0</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="panel-footer-actions">
           <button type="button" class="btn btn-sm" data-goto-tab="minus">Lanjut ke Pengurangan &rarr;</button>
           <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
         </div>
@@ -207,7 +202,7 @@
     <!-- TAB 3: PENGURANGAN POIN (1 KOLOM PENUH) -->
     <section id="panelMinus" class="panel-card hidden" role="tabpanel" aria-label="Pengurangan Poin">
       <div class="panel-header">
-        <div>
+        <div class="panel-header-info">
           <h2>Pengurangan Poin</h2>
           <span class="panel-subtitle">Pilih jumlah pelanggaran (1 kolom penuh, urut 1–10). Poin #7 otomatis dari timer.</span>
         </div>
@@ -223,7 +218,7 @@
 
       <div class="panel-footer">
         <span class="panel-subtitle">Perubahan akan tersimpan permanen setelah menekan Simpan Nilai.</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="panel-footer-actions">
           <button type="button" class="btn btn-sm" data-goto-tab="rekap">Lihat Rekap Nilai &rarr;</button>
           <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
         </div>
