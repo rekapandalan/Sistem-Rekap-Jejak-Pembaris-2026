@@ -1,268 +1,275 @@
 /**
- * =====================================================================
- * LOGIN CONTROLLER — LOBB JEJAK PEMBARIS
- * Paket 1 | Terhubung dengan config.js & WebApp.gs (action: getRoles/login)
- * =====================================================================
+ * login.js — Logika Halaman Login Operator (Rekap Ganjil, Rekap Genap, Timer)
+ * LOBB JEJAK PEMBARIS (1 Folder Flat)
  */
+
 (function () {
   'use strict';
 
-  const cfg = window.APP_CONFIG;
-  const util = window.APP_UTILS;
+  document.addEventListener('DOMContentLoaded', function () {
+    const CFG = window.APP_CONFIG;
+    const API = window.API;
+    const UI = window.UI;
 
-  const els = {
-    body: document.body,
-    metaTheme: document.getElementById('metaThemeColor'),
-    logoEventSlot: document.getElementById('logoEventSlot'),
-    logoEventImg: document.getElementById('logoEventImg'),
-    logoBrandSlot: document.getElementById('logoBrandSlot'),
-    logoBrandImg: document.getElementById('logoBrandImg'),
-    eventName: document.getElementById('eventName'),
-    eventSub: document.getElementById('eventSub'),
-    eventTag: document.getElementById('eventTag'),
-    welcomeHint: document.getElementById('welcomeHint'),
-    roleBannerText: document.getElementById('roleBannerText'),
-    alertBox: document.getElementById('alertBox'),
-    loginForm: document.getElementById('loginForm'),
-    roleSelect: document.getElementById('roleSelect'),
-    passwordInput: document.getElementById('passwordInput'),
-    togglePasswordBtn: document.getElementById('togglePasswordBtn'),
-    rememberRole: document.getElementById('rememberRole'),
-    submitBtn: document.getElementById('submitBtn'),
-    submitBtnText: document.getElementById('submitBtnText'),
-    formMeta: document.getElementById('formMeta')
-  };
+    if (!CFG || !API || !UI) {
+      alert('File config.js atau api.js belum termuat dengan benar.');
+      return;
+    }
 
-  let isSubmitting = false;
+    const els = {
+      eventLogo: document.getElementById('eventLogo'),
+      eventLogoFallback: document.getElementById('eventLogoFallback'),
+      eventTitle: document.getElementById('eventTitle'),
+      eventSubtitle: document.getElementById('eventSubtitle'),
+      appFooter: document.getElementById('appFooter'),
+      apiStatusBadge: document.getElementById('apiStatusBadge'),
+      apiStatusText: document.getElementById('apiStatusText'),
+      sessionBanner: document.getElementById('sessionBanner'),
+      sessionBannerTitle: document.getElementById('sessionBannerTitle'),
+      sessionBannerMeta: document.getElementById('sessionBannerMeta'),
+      btnContinueSession: document.getElementById('btnContinueSession'),
+      btnClearSession: document.getElementById('btnClearSession'),
+      loginAlert: document.getElementById('loginAlert'),
+      loginForm: document.getElementById('loginForm'),
+      roleGrid: document.getElementById('roleGrid'),
+      selectedRoleKey: document.getElementById('selectedRoleKey'),
+      passwordInput: document.getElementById('passwordInput'),
+      togglePassword: document.getElementById('togglePassword'),
+      eyeIcon: document.getElementById('eyeIcon'),
+      btnLogin: document.getElementById('btnLogin')
+    };
 
-  // Muat logo Drive dengan fallback berlapis (thumbnail -> uc?export=view -> monogram teks)
-  function bindLogo(imgEl, slotEl, logoCfg, fallbackText) {
-    if (!imgEl || !slotEl || !logoCfg) return;
-    let triedFallback = false;
+    let roles = (CFG.DEFAULT_ROLES || []).slice();
+    let selectedRole = null;
+    let isSubmitting = false;
 
-    imgEl.alt = logoCfg.alt || fallbackText;
-    imgEl.referrerPolicy = 'no-referrer';
-
-    imgEl.addEventListener('error', function () {
-      if (!triedFallback && logoCfg.fallback) {
-        triedFallback = true;
-        imgEl.src = logoCfg.fallback;
-      } else {
-        imgEl.remove();
-        const badge = document.createElement('div');
-        badge.className = 'logo-fallback';
-        badge.textContent = fallbackText;
-        slotEl.appendChild(badge);
+    function initBranding() {
+      if (CFG.EVENT) {
+        els.eventTitle.textContent = CFG.EVENT.name || 'LOBB JEJAK PEMBARIS';
+        els.eventSubtitle.textContent = CFG.EVENT.subtitle || 'Sistem Input Nilai & Timer Digital';
+        els.appFooter.textContent = CFG.EVENT.footerText || '';
+        document.title = 'Login — ' + (CFG.EVENT.name || 'LOBB JEJAK PEMBARIS');
       }
-    });
-
-    imgEl.src = logoCfg.primary;
-  }
-
-  function showAlert(message, type) {
-    if (!message) {
-      els.alertBox.textContent = '';
-      els.alertBox.className = 'alert-box';
-      return;
-    }
-    els.alertBox.textContent = message;
-    els.alertBox.className = `alert-box show${type === 'info' ? ' info' : ''}`;
-  }
-
-  function applyRoleTheme(roleName) {
-    const meta = util.resolveRoleMeta(roleName);
-    const theme = cfg.THEMES[meta.theme] || cfg.THEMES.default;
-
-    els.body.setAttribute('data-theme', meta.theme);
-    if (els.metaTheme) els.metaTheme.setAttribute('content', theme.primary);
-    els.roleBannerText.textContent = theme.badge;
-    els.welcomeHint.textContent = theme.hint;
-
-    if (roleName) {
-      els.submitBtnText.textContent = `Masuk sebagai ${roleName}`;
-    } else {
-      els.submitBtnText.textContent = 'Sign in';
-    }
-  }
-
-  function populateRoles(roleList, preferredRole) {
-    const currentVal = els.roleSelect.value;
-    const seen = new Set();
-
-    // Bersihkan opsi selain placeholder
-    while (els.roleSelect.options.length > 1) {
-      els.roleSelect.remove(1);
+      UI.applyBrandLogo(els.eventLogo, els.eventLogoFallback);
     }
 
-    roleList.forEach(function (item) {
-      const name = typeof item === 'string' ? item.trim() : String(item && item.role || '').trim();
-      if (!name || seen.has(name.toLowerCase())) return;
-      seen.add(name.toLowerCase());
-
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      els.roleSelect.appendChild(opt);
-    });
-
-    const targetValue = currentVal || preferredRole || '';
-    if (targetValue) {
-      const match = Array.from(els.roleSelect.options).find(
-        (opt) => opt.value.toLowerCase() === targetValue.toLowerCase()
-      );
-      if (match) els.roleSelect.value = match.value;
+    function setApiStatus(state, text) {
+      els.apiStatusBadge.className = 'badge';
+      if (state === 'ok') els.apiStatusBadge.classList.add('badge-success');
+      else if (state === 'warn') els.apiStatusBadge.classList.add('badge-warning');
+      else if (state === 'error') els.apiStatusBadge.classList.add('badge-danger');
+      else els.apiStatusBadge.classList.add('badge-neutral');
+      els.apiStatusText.textContent = text;
     }
 
-    applyRoleTheme(els.roleSelect.value);
-  }
-
-  async function loadRolesFromServer(preferredRole) {
-    if (!cfg.API_URL) return;
-    try {
-      const res = await util.apiGet('getRoles');
-      if (res && res.ok && Array.isArray(res.roles) && res.roles.length > 0) {
-        populateRoles(res.roles, preferredRole);
+    function showAlert(message, kind) {
+      if (!message) {
+        els.loginAlert.classList.add('hidden');
+        els.loginAlert.textContent = '';
+        return;
       }
-    } catch (err) {
-      // Tetap gunakan fallback DEFAULT_ROLES tanpa mengganggu alur login
-      console.warn('Gagal menyinkronkan daftar role:', err);
-    }
-  }
-
-  function setLoading(loading) {
-    isSubmitting = loading;
-    els.submitBtn.disabled = loading;
-    els.roleSelect.disabled = loading;
-    els.passwordInput.disabled = loading;
-    els.submitBtn.classList.toggle('loading', loading);
-    if (loading) {
-      els.submitBtnText.textContent = 'Memverifikasi...';
-    } else {
-      applyRoleTheme(els.roleSelect.value);
-    }
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (isSubmitting) return;
-
-    const role = els.roleSelect.value.trim();
-    const password = els.passwordInput.value;
-
-    if (!role) {
-      showAlert('Silakan pilih role operator terlebih dahulu.', 'error');
-      els.roleSelect.focus();
-      return;
-    }
-    if (!password) {
-      showAlert('Silakan masukkan password.', 'error');
-      els.passwordInput.focus();
-      return;
+      els.loginAlert.className = 'alert alert-' + (kind || 'error');
+      els.loginAlert.textContent = message;
+      els.loginAlert.classList.remove('hidden');
     }
 
-    if (!cfg.API_URL) {
-      showAlert('URL Web App Apps Script belum diisi di config.js (akan dipasang pada Paket 4).', 'info');
-      return;
+    function setThemeByRole(roleObj) {
+      const theme = (roleObj && roleObj.theme) ? roleObj.theme : 'theme-ganjil';
+      document.body.classList.remove('theme-ganjil', 'theme-genap', 'theme-timer');
+      document.body.classList.add(theme);
     }
 
-    showAlert('', '');
-    setLoading(true);
+    function selectRole(roleKey) {
+      const found = roles.find(function (r) { return r.key === roleKey; }) || roles[0];
+      if (!found) return;
+      selectedRole = found;
+      els.selectedRoleKey.value = found.key;
+      setThemeByRole(found);
+      API.saveLastRole(found.key);
 
-    try {
-      const res = await util.apiPost({
-        action: 'login',
-        role: role,
-        password: password
+      els.roleGrid.querySelectorAll('.role-btn').forEach(function (btn) {
+        const active = btn.dataset.roleKey === found.key;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      showAlert('');
+    }
+
+    function renderRoles() {
+      els.roleGrid.innerHTML = roles.map(function (r) {
+        const theme = r.theme || (r.key === 'timer' ? 'theme-timer' : (r.key === 'rekap_genap' ? 'theme-genap' : 'theme-ganjil'));
+        return (
+          '<button type="button" class="role-btn" role="radio" aria-checked="false"' +
+          ' data-role-key="' + UI.escapeHtml(r.key) + '"' +
+          ' data-theme="' + UI.escapeHtml(theme) + '">' +
+            '<span class="role-btn-dot" aria-hidden="true"></span>' +
+            '<span>' + UI.escapeHtml(r.label) + '</span>' +
+          '</button>'
+        );
+      }).join('');
+
+      els.roleGrid.querySelectorAll('.role-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectRole(btn.dataset.roleKey);
+          els.passwordInput.focus();
+        });
       });
 
-      if (!res || !res.ok) {
-        showAlert((res && res.message) || 'Role atau password tidak sesuai.', 'error');
+      const preferred = (selectedRole && selectedRole.key) || API.getLastRole() || (roles[0] && roles[0].key);
+      selectRole(preferred);
+    }
+
+    function checkExistingSession() {
+      const session = API.getSession();
+      if (!session) {
+        els.sessionBanner.classList.add('hidden');
+        return;
+      }
+      const when = UI.formatDateTimeId(session.loginAt);
+      const target = session.targetPage || 'rekap.html';
+      els.sessionBannerTitle.textContent = 'Sudah masuk sebagai ' + (session.roleLabel || session.roleKey);
+      els.sessionBannerMeta.textContent = (when ? 'Login: ' + when + ' · ' : '') + 'Halaman: ' + target;
+      els.sessionBanner.classList.remove('hidden');
+
+      els.btnContinueSession.onclick = function () {
+        window.location.href = target;
+      };
+      els.btnClearSession.onclick = function () {
+        API.clearSession();
+        els.sessionBanner.classList.add('hidden');
+        UI.showToast('Sesi sebelumnya dihapus. Silakan login ulang.', 'info');
+        els.passwordInput.focus();
+      };
+    }
+
+    function mergeRolesFromServer(serverRoles) {
+      if (!Array.isArray(serverRoles) || serverRoles.length === 0) return;
+      const merged = serverRoles.map(function (sr) {
+        const preset = API.getRolePreset(sr.key);
+        if (preset) {
+          return Object.assign({}, preset, {
+            key: sr.key,
+            sheetRole: sr.label,
+            label: sr.label
+          });
+        }
+        const isTimer = String(sr.key || '').indexOf('timer') >= 0;
+        const isGenap = String(sr.key || '').indexOf('genap') >= 0;
+        return {
+          key: sr.key,
+          sheetRole: sr.label,
+          label: sr.label,
+          parity: isTimer ? 'all' : (isGenap ? 'genap' : 'ganjil'),
+          targetPage: isTimer ? 'timer.html' : 'rekap.html',
+          theme: isTimer ? 'theme-timer' : (isGenap ? 'theme-genap' : 'theme-ganjil')
+        };
+      });
+      roles = merged;
+      renderRoles();
+    }
+
+    async function checkApiConnection() {
+      if (!API.isConfigured()) {
+        setApiStatus('warn', 'API_URL di config.js belum diisi');
+        return;
+      }
+      setApiStatus('loading', 'Menghubungkan ke server...');
+      try {
+        await API.ping();
+        setApiStatus('ok', 'Server API Terhubung');
+        // Muat daftar role terbaru dari tab LOGIN (tanpa menghalangi interaksi)
+        try {
+          const metaRes = await API.getMeta();
+          if (metaRes && metaRes.data && Array.isArray(metaRes.data.roles)) {
+            mergeRolesFromServer(metaRes.data.roles);
+          }
+        } catch (_) {
+          // Jika getMeta gagal, tetap pakai DEFAULT_ROLES
+        }
+      } catch (err) {
+        setApiStatus('error', 'Server belum terhubung');
+        showAlert(err.message || 'Tidak dapat terhubung ke Google Apps Script.', 'warning');
+      }
+    }
+
+    function setSubmitting(loading) {
+      isSubmitting = loading;
+      els.btnLogin.disabled = loading;
+      if (loading) {
+        els.btnLogin.innerHTML = '<span class="spinner" aria-hidden="true"></span> Memverifikasi...';
+      } else {
+        els.btnLogin.textContent = 'Masuk';
+      }
+    }
+
+    function setupPasswordToggle() {
+      const eyeOpen =
+        '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>' +
+        '<circle cx="12" cy="12" r="3"></circle>';
+      const eyeOff =
+        '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>' +
+        '<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>' +
+        '<line x1="1" y1="1" x2="23" y2="23"></line>' +
+        '<path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>';
+
+      els.togglePassword.addEventListener('click', function () {
+        const show = els.passwordInput.type === 'password';
+        els.passwordInput.type = show ? 'text' : 'password';
+        els.eyeIcon.innerHTML = show ? eyeOff : eyeOpen;
+        els.togglePassword.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+        els.passwordInput.focus();
+      });
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      if (isSubmitting) return;
+
+      showAlert('');
+
+      if (!selectedRole) {
+        showAlert('Pilih role operator terlebih dahulu.', 'error');
+        return;
+      }
+
+      const password = els.passwordInput.value.trim();
+      if (!password) {
+        showAlert('Password wajib diisi.', 'error');
+        els.passwordInput.focus();
+        return;
+      }
+
+      if (!API.isConfigured()) {
+        showAlert('API_URL di config.js masih placeholder. Deploy WebApp.gs terlebih dahulu lalu tempel URL /exec ke config.js.', 'error');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const res = await API.login(selectedRole.sheetRole || selectedRole.label, password);
+        const sessionData = Object.assign({}, res.data, {
+          theme: selectedRole.theme || (res.data.roleKey === 'timer' ? 'theme-timer' : (res.data.roleKey === 'rekap_genap' ? 'theme-genap' : 'theme-ganjil'))
+        });
+        const saved = API.saveSession(sessionData);
+        API.saveLastRole(saved.roleKey);
+
+        UI.showToast('Login berhasil sebagai ' + saved.roleLabel, 'success', 2000);
+        setTimeout(function () {
+          window.location.href = saved.targetPage || 'rekap.html';
+        }, 250);
+      } catch (err) {
+        showAlert(err.message || 'Login gagal. Periksa role dan password.', 'error');
         els.passwordInput.select();
-        return;
-      }
-
-      const resolvedRole = res.role || role;
-      const meta = util.resolveRoleMeta(resolvedRole);
-
-      if (els.rememberRole.checked) {
-        localStorage.setItem(cfg.LAST_ROLE_KEY, resolvedRole);
-      } else {
-        localStorage.removeItem(cfg.LAST_ROLE_KEY);
-      }
-
-      util.saveSession({
-        role: resolvedRole,
-        mode: meta.mode,
-        theme: meta.theme,
-        token: res.token || '',
-        loginAt: Date.now()
-      });
-
-      window.location.href = meta.target;
-    } catch (err) {
-      showAlert(
-        'Gagal terhubung ke server spreadsheet. Periksa koneksi internet dan pastikan Web App Apps Script sudah di-deploy untuk "Anyone".',
-        'error'
-      );
-      console.error('Login error:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function init() {
-    // Sinkronkan teks identitas dari config.js
-    els.eventName.textContent = cfg.EVENT.name;
-    els.eventSub.textContent = cfg.EVENT.subtitle;
-    els.eventTag.textContent = cfg.EVENT.tag;
-    els.formMeta.textContent = `${cfg.EVENT.poweredBy} • ${cfg.EVENT.footerText}`;
-
-    // Pasang kedua logo
-    bindLogo(els.logoEventImg, els.logoEventSlot, cfg.LOGOS.event, 'JP');
-    bindLogo(els.logoBrandImg, els.logoBrandSlot, cfg.LOGOS.brand, 'RA');
-
-    // Tangani query string logout / redirect auth
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('logout') === '1') {
-      util.clearSession();
-      showAlert('Anda telah keluar dari sesi.', 'info');
-      history.replaceState(null, '', window.location.pathname);
-    } else if (params.get('reason') === 'auth') {
-      showAlert('Silakan login terlebih dahulu sesuai role tugas Anda.', 'info');
-    }
-
-    // Jika sesi masih aktif, arahkan langsung ke halaman kerja
-    const existing = util.getSession();
-    if (existing && existing.mode && params.get('logout') !== '1' && params.get('reason') !== 'auth') {
-      const meta = util.resolveRoleMeta(existing.role);
-      if (meta.target && meta.target !== 'index.html') {
-        window.location.replace(meta.target);
-        return;
+        setSubmitting(false);
       }
     }
 
-    // Isi role awal dari config, lalu sinkronkan dari sheet LOGIN bila API sudah aktif
-    const savedRole = localStorage.getItem(cfg.LAST_ROLE_KEY) || '';
-    populateRoles(cfg.DEFAULT_ROLES, savedRole);
-    loadRolesFromServer(savedRole);
-
-    // Event listener
-    els.roleSelect.addEventListener('change', function () {
-      showAlert('', '');
-      applyRoleTheme(els.roleSelect.value);
-    });
-
-    els.togglePasswordBtn.addEventListener('click', function () {
-      const showing = els.passwordInput.type === 'text';
-      els.passwordInput.type = showing ? 'password' : 'text';
-      els.togglePasswordBtn.textContent = showing ? 'SHOW' : 'HIDE';
-      els.togglePasswordBtn.setAttribute('aria-pressed', String(!showing));
-      els.togglePasswordBtn.setAttribute('aria-label', showing ? 'Tampilkan password' : 'Sembunyikan password');
-      els.passwordInput.focus();
-    });
-
-    els.loginForm.addEventListener('submit', handleSubmit);
-  }
-
-  document.addEventListener('DOMContentLoaded', init);
+    // Inisialisasi
+    initBranding();
+    renderRoles();
+    checkExistingSession();
+    setupPasswordToggle();
+    els.loginForm.addEventListener('submit', handleLoginSubmit);
+    checkApiConnection();
+  });
 })();
