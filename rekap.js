@@ -14,15 +14,21 @@
   const PENALTI_PER_DETIK = Number(CFG.PENALTI_PER_DETIK) || -5;
   const TIER_ORDER = Array.isArray(CFG.TIER_ORDER) ? CFG.TIER_ORDER : ['0', 'K', 'C', 'B', 'SB'];
   const PENGURANGAN_RULES = Array.isArray(CFG.PENGURANGAN_RULES) ? CFG.PENGURANGAN_RULES : [];
+  const ROW_TIER_CLASSES = TIER_ORDER.map((t) => 'row-tier-' + String(t).toLowerCase());
 
   document.body.setAttribute('data-parity', parity);
 
-  // Header & Toolbar
-  const roleParityBadge = document.getElementById('roleParityBadge');
-  const waktuMenitInput = document.getElementById('waktuMenitInput');
-  const waktuDetikInput = document.getElementById('waktuDetikInput');
+  // Header Terpadu
+  const headerUrutNo = document.getElementById('headerUrutNo');
+  const headerSchoolName = document.getElementById('headerSchoolName');
+  const teamSaveStatus = document.getElementById('teamSaveStatus');
+  const draftBadge = document.getElementById('draftBadge');
+
+  const waktuBox = document.getElementById('waktuBox');
+  const waktuInput = document.getElementById('waktuInput');
   const saveWaktuBtn = document.getElementById('saveWaktuBtn');
-  const waktuStatusPill = document.getElementById('waktuStatusPill');
+
+  const roleParityBadge = document.getElementById('roleParityBadge');
   const refreshBtn = document.getElementById('refreshBtn');
   const logoutBtn = document.getElementById('logoutBtn');
 
@@ -30,8 +36,6 @@
   const prevTeamBtn = document.getElementById('prevTeamBtn');
   const nextTeamBtn = document.getElementById('nextTeamBtn');
   const teamSelect = document.getElementById('teamSelect');
-  const teamSaveStatus = document.getElementById('teamSaveStatus');
-  const draftBadge = document.getElementById('draftBadge');
 
   // Tabs
   const sheetTabs = Array.from(document.querySelectorAll('.sheet-tab'));
@@ -54,12 +58,14 @@
   const headingJ1 = document.getElementById('headingJ1');
   const subHeadingJ1 = document.getElementById('subHeadingJ1');
   const j1ProgressBadge = document.getElementById('j1ProgressBadge');
+  const resetJ1Btn = document.getElementById('resetJ1Btn');
   const matrixJ1Wrap = document.getElementById('matrixJ1Wrap');
   const j1SubtotalText = document.getElementById('j1SubtotalText');
 
   const headingJ2 = document.getElementById('headingJ2');
   const subHeadingJ2 = document.getElementById('subHeadingJ2');
   const j2ProgressBadge = document.getElementById('j2ProgressBadge');
+  const resetJ2Btn = document.getElementById('resetJ2Btn');
   const matrixJ2Wrap = document.getElementById('matrixJ2Wrap');
   const j2SubtotalText = document.getElementById('j2SubtotalText');
 
@@ -101,11 +107,17 @@
   let currentTab = 'j1';
   let teams = [];
   let teamDetail = null;
+  let serverSnapshot = null;
   let isDirty = false;
   let isSaving = false;
   let isSavingWaktu = false;
   let isExportingPdf = false;
+  let isLoadingDetail = false;
   let draftTimer = null;
+
+  // Penanda urutan request agar respons lambat tidak menimpa tim yang sedang dibuka
+  let teamsReqSeq = 0;
+  let detailReqSeq = 0;
 
   if (roleParityBadge) {
     roleParityBadge.textContent = auth.session.roleLabel || ('REKAP ' + parity.toUpperCase());
@@ -117,6 +129,133 @@
   function pad2(n) {
     const x = Math.max(0, Math.floor(Number(n) || 0));
     return x < 10 ? '0' + x : String(x);
+  }
+
+  function hasValue(val) {
+    return val !== '' && val !== null && val !== undefined && !isNaN(Number(val));
+  }
+
+  function normalizeScore(val) {
+    if (!hasValue(val)) return '';
+    return String(Number(val));
+  }
+
+  function normalizePenalty(val) {
+    const raw = String(val == null ? '' : val).trim().toUpperCase();
+    if (!raw) return '';
+    if (raw === 'DQ' || raw === 'DISKUALIFIKASI') return 'DQ';
+    const num = Number(raw);
+    if (isNaN(num) || num === 0) return '';
+    return String(num > 0 ? -Math.abs(num) : num);
+  }
+
+  function formatTimeMMSS(totalDetik) {
+    const total = Math.max(0, Math.floor(Number(totalDetik) || 0));
+    return Math.floor(total / 60) + ':' + pad2(total % 60);
+  }
+
+  function parseWaktuText(rawText) {
+    const clean = String(rawText == null ? '' : rawText).trim();
+    const match = clean.match(/^(\d{1,2}):([0-5]\d)$/);
+    if (!match) {
+      return { valid: false, message: 'Format waktu harus M:SS atau MM:SS (contoh: 4:23, detik 00–59).' };
+    }
+    const menit = parseInt(match[1], 10);
+    const detik = parseInt(match[2], 10);
+    if (menit > 59) {
+      return { valid: false, message: 'Menit harus antara 0 sampai 59.' };
+    }
+    return {
+      valid: true,
+      menit: menit,
+      detik: detik,
+      totalDetik: (menit * 60) + detik
+    };
+  }
+
+  function captureSnapshot(detail) {
+    if (!detail) return null;
+    return {
+      pbb: (detail.pbb || []).map((x) => ({ no: Number(x.no), j1: normalizeScore(x.j1), j2: normalizeScore(x.j2) })),
+      danton: (detail.danton || []).map((x) => ({ no: Number(x.no), j1: normalizeScore(x.j1), j2: normalizeScore(x.j2) })),
+      pengurangan: (detail.pengurangan || []).map((x) => ({
+        no: Number(x.no),
+        poin: normalizePenalty(x.poin),
+        isWaktuOtomatis: Boolean(x.isWaktuOtomatis),
+        isFormula: Boolean(x.isFormula)
+      }))
+    };
+  }
+
+  function hasTabChanges(juriKey) {
+    if (!teamDetail || !serverSnapshot) return false;
+    const compareSection = (curArr, snapArr) => {
+      const snapMap = {};
+      (snapArr || []).forEach((it) => { snapMap[Number(it.no)] = it; });
+      return (curArr || []).some((it) => {
+        const snap = snapMap[Number(it.no)];
+        const snapVal = snap ? snap[juriKey] : '';
+        return normalizeScore(it[juriKey]) !== normalizeScore(snapVal);
+      });
+    };
+    return compareSection(teamDetail.pbb, serverSnapshot.pbb) ||
+      compareSection(teamDetail.danton, serverSnapshot.danton);
+  }
+
+  function hasPenaltyChanges() {
+    if (!teamDetail || !serverSnapshot) return false;
+    const snapMap = {};
+    (serverSnapshot.pengurangan || []).forEach((it) => { snapMap[Number(it.no)] = it; });
+    return (teamDetail.pengurangan || []).some((it) => {
+      const rule = getRuleMeta(it.no);
+      if (it.isWaktuOtomatis || it.isFormula || (rule && rule.type === 'auto_timer')) return false;
+      const snap = snapMap[Number(it.no)];
+      return normalizePenalty(it.poin) !== normalizePenalty(snap ? snap.poin : '');
+    });
+  }
+
+  function hasAnyChanges() {
+    return hasTabChanges('j1') || hasTabChanges('j2') || hasPenaltyChanges();
+  }
+
+  function countSavedFormsFromSnapshot() {
+    if (!serverSnapshot) return 0;
+    const j1Saved = serverSnapshot.pbb.some((x) => x.j1 !== '') || serverSnapshot.danton.some((x) => x.j1 !== '');
+    const j2Saved = serverSnapshot.pbb.some((x) => x.j2 !== '') || serverSnapshot.danton.some((x) => x.j2 !== '');
+    return (j1Saved ? 1 : 0) + (j2Saved ? 1 : 0);
+  }
+
+  function updateHeaderTeamUI(no, nama) {
+    if (headerUrutNo) {
+      headerUrutNo.textContent = (no !== null && no !== undefined && no !== '') ? pad2(no) : '--';
+    }
+    if (headerSchoolName) {
+      headerSchoolName.textContent = nama || '-';
+    }
+  }
+
+  function updateSavedStatusUI() {
+    if (!teamSaveStatus) return;
+    if (!teamDetail || !serverSnapshot) {
+      teamSaveStatus.textContent = '0 / 2 Form Tersimpan';
+      teamSaveStatus.style.color = '#fbbf24';
+      return;
+    }
+    const savedForms = countSavedFormsFromSnapshot();
+    teamSaveStatus.textContent = savedForms + ' / 2 Form Tersimpan';
+    if (savedForms >= 2) {
+      teamSaveStatus.style.color = '#86efac';
+    } else if (savedForms === 1) {
+      teamSaveStatus.style.color = '#fde68a';
+    } else {
+      teamSaveStatus.style.color = '#fbbf24';
+    }
+  }
+
+  function updateResetButtonsUI() {
+    const busy = isSaving || isLoadingDetail || !teamDetail || !serverSnapshot;
+    if (resetJ1Btn) resetJ1Btn.disabled = busy || !hasTabChanges('j1');
+    if (resetJ2Btn) resetJ2Btn.disabled = busy || !hasTabChanges('j2');
   }
 
   function showMainPanel(mode) {
@@ -135,55 +274,70 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    if (teamDetail) {
+    if (teamDetail && !isLoadingDetail) {
       showMainPanel('ready');
     }
   }
 
-  function markDirty(flag) {
+  function saveDraftNow() {
+    if (!teamDetail) return;
+    API.saveDraft(currentLevel, teamDetail.no, {
+      pbb: teamDetail.pbb.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
+      danton: teamDetail.danton.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
+      pengurangan: teamDetail.pengurangan.map((x) => ({ no: x.no, poin: x.poin }))
+    });
+  }
+
+  function markDirty(flag, scheduleDraft = true) {
     isDirty = Boolean(flag);
     if (draftBadge) draftBadge.classList.toggle('hidden', !isDirty);
-    if (isDirty && teamDetail) {
+    clearTimeout(draftTimer);
+    if (isDirty && scheduleDraft && teamDetail) {
+      draftTimer = setTimeout(saveDraftNow, 300);
+    }
+    updateResetButtonsUI();
+  }
+
+  function syncDirtyState(scheduleDraft = true) {
+    if (!teamDetail || !serverSnapshot) {
+      markDirty(false, false);
+      return;
+    }
+    const dirty = hasAnyChanges();
+    if (!dirty) {
       clearTimeout(draftTimer);
-      draftTimer = setTimeout(() => {
-        API.saveDraft(currentLevel, teamDetail.no, {
-          pbb: teamDetail.pbb.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
-          danton: teamDetail.danton.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
-          pengurangan: teamDetail.pengurangan.map((x) => ({ no: x.no, poin: x.poin }))
-        });
-      }, 300);
+      API.clearDraft(currentLevel, teamDetail.no);
+      markDirty(false, false);
+    } else {
+      markDirty(true, scheduleDraft);
     }
   }
 
   function setWaktuControlsEnabled(enabled) {
-    waktuMenitInput.disabled = !enabled;
-    waktuDetikInput.disabled = !enabled;
-    saveWaktuBtn.disabled = !enabled;
+    if (waktuInput) waktuInput.disabled = !enabled;
+    if (saveWaktuBtn) saveWaktuBtn.disabled = !enabled;
+  }
+
+  function applyWaktuBoxState(totalDetik) {
+    if (!waktuBox) return;
+    const total = Math.max(0, Number(totalDetik) || 0);
+    const isOver = total > MAX_DETIK;
+    waktuBox.classList.toggle('is-over', isOver);
+    waktuBox.classList.toggle('is-safe', !isOver && total > 0);
+    waktuBox.classList.toggle('is-idle', total === 0);
   }
 
   function updateWaktuHeaderUI() {
     if (!teamDetail || !teamDetail.waktu) {
       setWaktuControlsEnabled(false);
-      waktuMenitInput.value = '0';
-      waktuDetikInput.value = '00';
-      waktuStatusPill.textContent = '0:00';
-      waktuStatusPill.classList.remove('is-over');
+      if (waktuInput) waktuInput.value = '0:00';
+      applyWaktuBoxState(0);
       return;
     }
-    const w = teamDetail.waktu;
-    const total = Number(w.totalDetik) || 0;
-    const mm = Math.floor(total / 60);
-    const ss = total % 60;
-    waktuMenitInput.value = String(mm);
-    waktuDetikInput.value = pad2(ss);
-
-    const isOver = total > MAX_DETIK;
-    const penalti = isOver ? (total - MAX_DETIK) * PENALTI_PER_DETIK : 0;
-    waktuStatusPill.textContent = isOver
-      ? (mm + ':' + pad2(ss) + ' (' + penalti + ')')
-      : (total > 0 ? mm + ':' + pad2(ss) : 'Belum');
-    waktuStatusPill.classList.toggle('is-over', isOver);
-    setWaktuControlsEnabled(true);
+    const total = Number(teamDetail.waktu.totalDetik) || 0;
+    if (waktuInput) waktuInput.value = formatTimeMMSS(total);
+    applyWaktuBoxState(total);
+    setWaktuControlsEnabled(!isLoadingDetail && !isSavingWaktu);
   }
 
   function getRuleMeta(no) {
@@ -211,6 +365,19 @@
     return groups;
   }
 
+  function findTierForScore(groups, currentVal) {
+    if (!hasValue(currentVal)) return null;
+    const target = Number(currentVal);
+    for (let i = 0; i < TIER_ORDER.length; i++) {
+      const tierKey = TIER_ORDER[i];
+      const scores = groups[tierKey] || [];
+      if (scores.some((sc) => Number(sc) === target)) {
+        return tierKey;
+      }
+    }
+    return null;
+  }
+
   function computeLocalTotals() {
     if (!teamDetail) {
       return {
@@ -224,22 +391,22 @@
     let j1Filled = 0, j2Filled = 0;
 
     teamDetail.pbb.forEach((item) => {
-      if (item.j1 !== '' && item.j1 !== null && item.j1 !== undefined) {
+      if (hasValue(item.j1)) {
         j1Pbb += Number(item.j1) || 0;
         j1Filled++;
       }
-      if (item.j2 !== '' && item.j2 !== null && item.j2 !== undefined) {
+      if (hasValue(item.j2)) {
         j2Pbb += Number(item.j2) || 0;
         j2Filled++;
       }
     });
 
     teamDetail.danton.forEach((item) => {
-      if (item.j1 !== '' && item.j1 !== null && item.j1 !== undefined) {
+      if (hasValue(item.j1)) {
         j1Dan += Number(item.j1) || 0;
         j1Filled++;
       }
-      if (item.j2 !== '' && item.j2 !== null && item.j2 !== undefined) {
+      if (hasValue(item.j2)) {
         j2Dan += Number(item.j2) || 0;
         j2Filled++;
       }
@@ -295,12 +462,24 @@
    * LOAD DAFTAR TIM & DETAIL TIM
    * ============================================================ */
   async function loadTeams(level, force = false, keepNo = null) {
+    const reqId = ++teamsReqSeq;
+    // Batalkan efek respons detail sebelumnya yang masih menggantung
+    detailReqSeq++;
+    isLoadingDetail = false;
+
     currentLevel = level;
     levelBtns.forEach((btn) => {
       const active = btn.dataset.level === level;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
+
+    teamDetail = null;
+    serverSnapshot = null;
+    markDirty(false, false);
+    updateWaktuHeaderUI();
+    updateSavedStatusUI();
+    updateHeaderTeamUI(null, 'Memuat tim...');
 
     teamSelect.innerHTML = '<option value="">Memuat daftar tim...</option>';
     teamSelect.disabled = true;
@@ -310,14 +489,15 @@
 
     try {
       const res = await API.getTeams(level, force);
+      if (reqId !== teamsReqSeq) return;
+
       teams = Array.isArray(res.teams) ? res.teams : [];
       populateTeamSelect(keepNo);
 
       if (teams.length === 0) {
-        teamDetail = null;
-        teamSaveStatus.className = 'badge badge-neutral';
-        teamSaveStatus.textContent = 'Tidak ada tim';
+        updateHeaderTeamUI(null, 'Tidak ada tim');
         updateWaktuHeaderUI();
+        updateSavedStatusUI();
         showMainPanel('empty');
         return;
       }
@@ -329,8 +509,14 @@
       updateNavButtons();
       await loadTeamDetail(level, targetNo);
     } catch (err) {
+      if (reqId !== teamsReqSeq) return;
+      teams = [];
       teamDetail = null;
+      serverSnapshot = null;
       teamSelect.innerHTML = '<option value="">Gagal memuat tim</option>';
+      updateHeaderTeamUI(null, 'Gagal memuat tim');
+      updateWaktuHeaderUI();
+      updateSavedStatusUI();
       showMainPanel('empty');
       API.toast((err && err.message) || 'Gagal memuat daftar tim.', 'error', 3600);
     }
@@ -342,7 +528,7 @@
       const opt = document.createElement('option');
       opt.value = String(t.no);
       const mark = t.sudahNilai ? ' ✓' : '';
-      opt.textContent = '#' + pad2(t.no) + ' — ' + t.nama + mark;
+      opt.textContent = 'No. Urut ' + pad2(t.no) + ' – ' + t.nama + mark;
       teamSelect.appendChild(opt);
     });
     teamSelect.disabled = teams.length === 0;
@@ -358,12 +544,24 @@
   }
 
   async function loadTeamDetail(level, no) {
+    const reqId = ++detailReqSeq;
+    isLoadingDetail = true;
     showMainPanel('loading');
-    markDirty(false);
+    markDirty(false, false);
+    setWaktuControlsEnabled(false);
+
+    // Tampilkan identitas sementara dari daftar tim agar header langsung responsif
+    const previewTeam = teams.find((t) => Number(t.no) === Number(no));
+    if (previewTeam) {
+      updateHeaderTeamUI(previewTeam.no, previewTeam.nama);
+    }
 
     try {
       const res = await API.getTeamDetail(level, no);
+      if (reqId !== detailReqSeq) return;
+
       teamDetail = res;
+      serverSnapshot = captureSnapshot(res);
 
       // Terapkan draft lokal jika ada perubahan belum tersimpan
       const draft = API.loadDraft(level, no);
@@ -386,8 +584,9 @@
           const found = (draft.data.pengurangan || []).find((x) => Number(x.no) === Number(pItem.no));
           if (found) pItem.poin = found.poin;
         });
-        markDirty(true);
       }
+
+      isLoadingDetail = false;
 
       const j1Name = teamDetail.juri1Name || 'Juri 1';
       const j2Name = teamDetail.juri2Name || 'Juri 2';
@@ -395,30 +594,36 @@
       tabJ2Label.textContent = 'PBB & Danton • J2';
       headingJ1.textContent = 'PBB & Danton • ' + j1Name;
       headingJ2.textContent = 'PBB & Danton • ' + j2Name;
-      subHeadingJ1.textContent = '#' + pad2(teamDetail.no) + ' — ' + teamDetail.nama;
-      subHeadingJ2.textContent = '#' + pad2(teamDetail.no) + ' — ' + teamDetail.nama;
+      subHeadingJ1.textContent = 'No. Urut ' + pad2(teamDetail.no) + ' — ' + teamDetail.nama;
+      subHeadingJ2.textContent = 'No. Urut ' + pad2(teamDetail.no) + ' — ' + teamDetail.nama;
       recapJ1Name.textContent = j1Name;
       recapJ2Name.textContent = j2Name;
 
-      const sudahAdaNilai = (teamDetail.totals && Number(teamDetail.totals.totalNilai) > 0);
-      teamSaveStatus.className = sudahAdaNilai ? 'badge badge-ok' : 'badge badge-neutral';
-      teamSaveStatus.textContent = sudahAdaNilai ? 'Tersimpan' : 'Belum disimpan';
-
+      updateHeaderTeamUI(teamDetail.no, teamDetail.nama);
+      updateSavedStatusUI();
       updateWaktuHeaderUI();
       renderMatrix('j1', matrixJ1Wrap);
       renderMatrix('j2', matrixJ2Wrap);
       renderPenalties();
+      syncDirtyState(false);
       updateAllSummaries();
       showMainPanel('ready');
     } catch (err) {
+      if (reqId !== detailReqSeq) return;
+      isLoadingDetail = false;
       teamDetail = null;
+      serverSnapshot = null;
+      updateWaktuHeaderUI();
+      updateSavedStatusUI();
+      updateResetButtonsUI();
       showMainPanel('empty');
       API.toast((err && err.message) || 'Gagal memuat lembar penilaian.', 'error', 3600);
     }
   }
 
   /* ============================================================
-   * RENDER MATRIKS J1 & J2 (NO | ABA-ABA | 0 | K | C | B | SB)
+   * RENDER MATRIKS J1 & J2
+   * NO | ABA-ABA / MATERI PENILAIAN | 0 | K (KURANG) | C (CUKUP) | B (BAIK) | SB
    * ============================================================ */
   function buildMatrixRowsHtml(juriKey, section, items) {
     let html = '';
@@ -426,17 +631,20 @@
       const rubrikItem = getRubrikItem(section, item.no);
       const groups = groupScoresByTier(rubrikItem);
       const currentVal = item[juriKey];
+      const activeTier = findTierForScore(groups, currentVal);
+      const rowTierCls = activeTier ? (' row-tier-' + activeTier.toLowerCase()) : '';
 
-      html += '<tr class="score-row" data-juri="' + juriKey + '" data-section="' + section + '" data-no="' + item.no + '">';
+      html += '<tr class="score-row' + rowTierCls + '" data-juri="' + juriKey + '" data-section="' + section + '" data-no="' + item.no + '">';
       html += '<td class="cell-no">' + item.no + '</td>';
       html += '<td class="cell-aba">' + API.esc(item.nama) + '</td>';
 
       TIER_ORDER.forEach((tierKey) => {
-        const meta = CFG.TIER_META[tierKey] || { className: 'tier-0' };
+        const tierLower = String(tierKey).toLowerCase();
+        const meta = (CFG.TIER_META && CFG.TIER_META[tierKey]) || { className: 'tier-' + tierLower };
         const scores = groups[tierKey] || [];
-        html += '<td class="cell-tier"><div class="score-btn-group">';
+        html += '<td class="cell-tier cell-tier-' + tierLower + '"><div class="score-btn-group">';
         scores.forEach((sc) => {
-          const isActive = currentVal !== '' && currentVal !== null && currentVal !== undefined && Number(currentVal) === Number(sc);
+          const isActive = hasValue(currentVal) && Number(currentVal) === Number(sc);
           html += '<button type="button" class="score-btn ' + meta.className + (isActive ? ' active' : '') + '" ' +
             'data-juri="' + juriKey + '" ' +
             'data-section="' + section + '" ' +
@@ -456,11 +664,11 @@
     if (!teamDetail || !container) return;
     let html = '<table class="matrix-table"><thead><tr>' +
       '<th>NO</th>' +
-      '<th class="col-aba">ABA-ABA</th>' +
+      '<th class="col-aba">ABA-ABA / MATERI PENILAIAN</th>' +
       '<th class="th-tier-0">0</th>' +
-      '<th class="th-tier-k">K</th>' +
-      '<th class="th-tier-c">C</th>' +
-      '<th class="th-tier-b">B</th>' +
+      '<th class="th-tier-k">K (KURANG)</th>' +
+      '<th class="th-tier-c">C (CUKUP)</th>' +
+      '<th class="th-tier-b">B (BAIK)</th>' +
       '<th class="th-tier-sb">SB</th>' +
       '</tr></thead><tbody>';
 
@@ -474,8 +682,8 @@
     container.innerHTML = html;
   }
 
-  function setScoreValue(juriKey, section, no, scoreVal) {
-    if (!teamDetail) return;
+  function setScoreValue(juriKey, section, no, scoreVal, chosenTier) {
+    if (!teamDetail || isLoadingDetail) return;
     const arr = section === 'danton' ? teamDetail.danton : teamDetail.pbb;
     const item = arr.find((x) => Number(x.no) === Number(no));
     if (!item) return;
@@ -485,15 +693,66 @@
     const wrap = juriKey === 'j1' ? matrixJ1Wrap : matrixJ2Wrap;
     const row = wrap.querySelector('tr.score-row[data-section="' + section + '"][data-no="' + no + '"]');
     if (row) {
+      let activeTier = chosenTier || null;
       row.querySelectorAll('.score-btn').forEach((btn) => {
         const active = Number(btn.dataset.score) === Number(scoreVal);
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-pressed', String(active));
+        if (active && btn.dataset.tier) activeTier = btn.dataset.tier;
       });
+      ROW_TIER_CLASSES.forEach((cls) => row.classList.remove(cls));
+      if (activeTier) {
+        row.classList.add('row-tier-' + String(activeTier).toLowerCase());
+      }
     }
 
-    markDirty(true);
+    syncDirtyState(true);
     updateAllSummaries();
+  }
+
+  /* ============================================================
+   * RESET PERUBAHAN SEMENTARA PER TAB JURI (OPSI B)
+   * ============================================================ */
+  function handleResetTab(juriKey) {
+    if (!teamDetail || !serverSnapshot || isSaving || isLoadingDetail) return;
+    const key = juriKey === 'j2' ? 'j2' : 'j1';
+    const label = key === 'j1' ? 'Juri 1' : 'Juri 2';
+
+    if (!hasTabChanges(key)) {
+      API.toast('Tidak ada perubahan sementara pada ' + label + '.', 'warn', 2400);
+      return;
+    }
+
+    if (!window.confirm('Batalkan semua perubahan sementara pada ' + label + ' dan kembalikan ke nilai tersimpan terakhir?')) {
+      return;
+    }
+
+    const restoreSection = (curArr, snapArr) => {
+      const snapMap = {};
+      (snapArr || []).forEach((it) => { snapMap[Number(it.no)] = it; });
+      (curArr || []).forEach((it) => {
+        const snap = snapMap[Number(it.no)];
+        const val = snap ? snap[key] : '';
+        it[key] = val === '' ? '' : Number(val);
+      });
+    };
+
+    restoreSection(teamDetail.pbb, serverSnapshot.pbb);
+    restoreSection(teamDetail.danton, serverSnapshot.danton);
+
+    renderMatrix(key, key === 'j1' ? matrixJ1Wrap : matrixJ2Wrap);
+    updateAllSummaries();
+
+    if (hasAnyChanges()) {
+      markDirty(true, false);
+      saveDraftNow();
+    } else {
+      clearTimeout(draftTimer);
+      API.clearDraft(currentLevel, teamDetail.no);
+      markDirty(false, false);
+    }
+
+    API.toast('Perubahan sementara ' + label + ' dibatalkan.', 'ok', 2400);
   }
 
   /* ============================================================
@@ -597,8 +856,12 @@
     tabRekapTotal.textContent = t.isDq ? 'DQ' : API.formatAngka(t.grandTotal);
     grandTotalCard.classList.toggle('is-dq', t.isDq);
     grandTotalValue.textContent = t.isDq ? 'DQ' : API.formatAngka(t.grandTotal);
-    grandTotalTeamName.textContent = teamDetail ? ('#' + pad2(teamDetail.no) + ' — ' + teamDetail.nama) : '-';
-    grandTotalTimeInfo.textContent = 'Waktu: ' + ((teamDetail && teamDetail.waktu && teamDetail.waktu.display) || '0:00');
+    grandTotalTeamName.textContent = teamDetail ? ('No. Urut ' + pad2(teamDetail.no) + ' — ' + teamDetail.nama) : '-';
+
+    const waktuText = (teamDetail && teamDetail.waktu)
+      ? (teamDetail.waktu.display || formatTimeMMSS(teamDetail.waktu.totalDetik))
+      : '0:00';
+    grandTotalTimeInfo.textContent = 'Waktu: ' + waktuText;
 
     const totalAllSlots = t.totalItems * 2;
     const filledAllSlots = t.j1Filled + t.j2Filled;
@@ -620,23 +883,30 @@
     recapTotalDanton.textContent = API.formatAngka(t.totalDanton);
     recapTotalMinus.textContent = t.isDq ? 'DQ' : API.formatAngka(t.totalMinus);
     recapGrandTotalRow.textContent = t.isDq ? 'DISKUALIFIKASI' : API.formatAngka(t.grandTotal);
+
+    updateResetButtonsUI();
   }
 
   /* ============================================================
    * AKSI SIMPAN NILAI, SIMPAN/REVISI WAKTU & EXPORT PDF F4
    * ============================================================ */
   async function handleSaveAll() {
-    if (!teamDetail || isSaving) return;
+    if (!teamDetail || isSaving || isLoadingDetail) return;
+
+    const targetLevel = currentLevel;
+    const targetNo = teamDetail.no;
+
     isSaving = true;
     const saveBtns = Array.from(document.querySelectorAll('[data-action="save-all"]'));
     saveBtns.forEach((b) => { b.disabled = true; });
+    updateResetButtonsUI();
     if (saveAllSpinner) saveAllSpinner.classList.remove('hidden');
     if (saveAllBtnText) saveAllBtnText.textContent = 'Menyimpan...';
 
     try {
       const payload = {
-        tingkat: currentLevel,
-        no: teamDetail.no,
+        tingkat: targetLevel,
+        no: targetNo,
         mode: 'simpan',
         pbb: teamDetail.pbb.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
         danton: teamDetail.danton.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
@@ -646,26 +916,36 @@
       };
 
       const res = await API.saveNilai(payload);
-      API.clearDraft(currentLevel, teamDetail.no);
-      markDirty(false);
+      API.clearDraft(targetLevel, targetNo);
 
-      if (res.totals) teamDetail.totals = res.totals;
-      if (res.waktu) teamDetail.waktu = res.waktu;
-
-      teamSaveStatus.className = 'badge badge-ok';
-      teamSaveStatus.textContent = 'Tersimpan';
+      if (currentLevel !== targetLevel) {
+        API.toast(res.message || 'Nilai berhasil disimpan.', 'ok', 2800);
+        return;
+      }
 
       teams = teams.map((tm) => {
-        if (Number(tm.no) !== Number(teamDetail.no)) return tm;
+        if (Number(tm.no) !== Number(targetNo)) return tm;
         return Object.assign({}, tm, {
           sudahNilai: true,
           totalNilai: (res.totals && res.totals.totalNilai) || tm.totalNilai
         });
       });
-      populateTeamSelect(teamDetail.no);
-      updateWaktuHeaderUI();
-      renderPenalties();
-      updateAllSummaries();
+
+      const activeSameTeam = teamDetail && Number(teamDetail.no) === Number(targetNo);
+      populateTeamSelect(activeSameTeam ? teamDetail.no : teamSelect.value);
+      updateNavButtons();
+
+      if (activeSameTeam) {
+        if (res.totals) teamDetail.totals = res.totals;
+        if (res.waktu) teamDetail.waktu = res.waktu;
+        serverSnapshot = captureSnapshot(teamDetail);
+        markDirty(false, false);
+        updateSavedStatusUI();
+        updateWaktuHeaderUI();
+        renderPenalties();
+        updateAllSummaries();
+      }
+
       API.toast(res.message || 'Nilai berhasil disimpan.', 'ok', 2800);
     } catch (err) {
       API.toast((err && err.message) || 'Gagal menyimpan nilai.', 'error', 3600);
@@ -674,43 +954,65 @@
       saveBtns.forEach((b) => { b.disabled = false; });
       if (saveAllSpinner) saveAllSpinner.classList.add('hidden');
       if (saveAllBtnText) saveAllBtnText.textContent = 'Simpan Semua Form';
+      updateResetButtonsUI();
     }
   }
 
   async function handleSaveWaktu() {
-    if (!teamDetail || isSavingWaktu) return;
-    const menit = Math.max(0, Math.min(59, parseInt(waktuMenitInput.value, 10) || 0));
-    const detik = Math.max(0, Math.min(59, parseInt(waktuDetikInput.value, 10) || 0));
+    if (!teamDetail || isSavingWaktu || isLoadingDetail) return;
+
+    const parsed = parseWaktuText(waktuInput ? waktuInput.value : '');
+    if (!parsed.valid) {
+      API.toast(parsed.message, 'error', 3400);
+      if (waktuInput) waktuInput.focus();
+      return;
+    }
+
+    const targetLevel = currentLevel;
+    const targetNo = teamDetail.no;
 
     isSavingWaktu = true;
-    saveWaktuBtn.disabled = true;
-    saveWaktuBtn.textContent = '...';
+    setWaktuControlsEnabled(false);
+    if (saveWaktuBtn) saveWaktuBtn.textContent = 'Menyimpan...';
 
     try {
       const res = await API.saveTimer({
-        tingkat: currentLevel,
-        no: teamDetail.no,
-        menit: menit,
-        detik: detik
+        tingkat: targetLevel,
+        no: targetNo,
+        menit: parsed.menit,
+        detik: parsed.detik
       });
-      if (res.waktu) teamDetail.waktu = res.waktu;
-      if (res.totals) teamDetail.totals = res.totals;
 
-      updateWaktuHeaderUI();
-      renderPenalties();
-      updateAllSummaries();
-      API.toast(res.message || ('Waktu diperbarui: ' + menit + ':' + pad2(detik)), 'ok', 2600);
+      const formatted = parsed.menit + ':' + pad2(parsed.detik);
+      if (teamDetail && currentLevel === targetLevel && Number(teamDetail.no) === Number(targetNo)) {
+        if (res.waktu) {
+          teamDetail.waktu = res.waktu;
+        } else {
+          teamDetail.waktu = {
+            totalDetik: parsed.totalDetik,
+            menit: parsed.menit,
+            detik: parsed.detik,
+            display: formatted
+          };
+        }
+        if (res.totals) teamDetail.totals = res.totals;
+        updateWaktuHeaderUI();
+        renderPenalties();
+        updateAllSummaries();
+      }
+
+      API.toast(res.message || ('Waktu diperbarui: ' + formatted), 'ok', 2600);
     } catch (err) {
       API.toast((err && err.message) || 'Gagal menyimpan waktu.', 'error', 3400);
     } finally {
       isSavingWaktu = false;
-      saveWaktuBtn.disabled = false;
-      saveWaktuBtn.textContent = 'Simpan';
+      if (saveWaktuBtn) saveWaktuBtn.textContent = 'Simpan Waktu';
+      setWaktuControlsEnabled(Boolean(teamDetail && !isLoadingDetail));
     }
   }
 
   async function handleExportPdf() {
-    if (!teamDetail || isExportingPdf) return;
+    if (!teamDetail || isExportingPdf || isLoadingDetail) return;
     isExportingPdf = true;
     exportPdfBtn.disabled = true;
     pdfSpinner.classList.remove('hidden');
@@ -778,7 +1080,7 @@
       focusMatrixButton(prevBtns[Math.min(colIdx, prevBtns.length - 1)]);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      setScoreValue(focusedBtn.dataset.juri, focusedBtn.dataset.section, focusedBtn.dataset.no, focusedBtn.dataset.score);
+      setScoreValue(focusedBtn.dataset.juri, focusedBtn.dataset.section, focusedBtn.dataset.no, focusedBtn.dataset.score, focusedBtn.dataset.tier);
       if (rowIdx < allRows.length - 1) {
         const nextBtns = Array.from(allRows[rowIdx + 1].querySelectorAll('.score-btn'));
         focusMatrixButton(nextBtns[Math.min(colIdx, nextBtns.length - 1)]);
@@ -796,7 +1098,7 @@
         e.preventDefault();
         const tierBtn = row.querySelector('.score-btn[data-tier="' + targetTier + '"]');
         if (tierBtn) {
-          setScoreValue(tierBtn.dataset.juri, tierBtn.dataset.section, tierBtn.dataset.no, tierBtn.dataset.score);
+          setScoreValue(tierBtn.dataset.juri, tierBtn.dataset.section, tierBtn.dataset.no, tierBtn.dataset.score, tierBtn.dataset.tier);
           focusMatrixButton(tierBtn);
         }
       }
@@ -850,8 +1152,14 @@
   document.addEventListener('click', (e) => {
     const scoreBtn = e.target.closest('.score-btn');
     if (scoreBtn) {
-      setScoreValue(scoreBtn.dataset.juri, scoreBtn.dataset.section, scoreBtn.dataset.no, scoreBtn.dataset.score);
+      setScoreValue(scoreBtn.dataset.juri, scoreBtn.dataset.section, scoreBtn.dataset.no, scoreBtn.dataset.score, scoreBtn.dataset.tier);
       focusMatrixButton(scoreBtn);
+      return;
+    }
+
+    const resetBtn = e.target.closest('[data-action="reset-tab"]');
+    if (resetBtn) {
+      handleResetTab(resetBtn.dataset.juri);
       return;
     }
 
@@ -869,7 +1177,7 @@
     }
 
     const pqBtn = e.target.closest('.penalty-qbtn');
-    if (pqBtn && teamDetail) {
+    if (pqBtn && teamDetail && !isLoadingDetail) {
       const pno = Number(pqBtn.dataset.pno);
       const pItem = teamDetail.pengurangan.find((x) => Number(x.no) === pno);
       if (!pItem) return;
@@ -881,7 +1189,7 @@
         const count = Math.max(0, parseInt(pqBtn.dataset.count, 10) || 0);
         pItem.poin = count === 0 ? '' : -(count * unit);
       }
-      markDirty(true);
+      syncDirtyState(true);
       renderPenalties();
       updateAllSummaries();
     }
@@ -889,14 +1197,14 @@
 
   penaltyListContainer.addEventListener('input', (e) => {
     const inp = e.target.closest('.penalty-manual-input');
-    if (!inp || !teamDetail) return;
+    if (!inp || !teamDetail || isLoadingDetail) return;
     const pno = Number(inp.dataset.pno);
     const unit = Math.abs(Number(inp.dataset.unit) || 10);
     const count = Math.max(0, Math.min(99, parseInt(inp.value, 10) || 0));
     const pItem = teamDetail.pengurangan.find((x) => Number(x.no) === pno);
     if (!pItem) return;
     pItem.poin = count === 0 ? '' : -(count * unit);
-    markDirty(true);
+    syncDirtyState(true);
     updateAllSummaries();
     const row = inp.closest('.penalty-row');
     if (row) {
@@ -910,6 +1218,19 @@
       });
     }
   });
+
+  if (waktuInput) {
+    waktuInput.addEventListener('input', () => {
+      const parsed = parseWaktuText(waktuInput.value);
+      if (parsed.valid) applyWaktuBoxState(parsed.totalDetik);
+    });
+    waktuInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveWaktu();
+      }
+    });
+  }
 
   if (saveWaktuBtn) saveWaktuBtn.addEventListener('click', handleSaveWaktu);
   if (exportPdfBtn) exportPdfBtn.addEventListener('click', handleExportPdf);
