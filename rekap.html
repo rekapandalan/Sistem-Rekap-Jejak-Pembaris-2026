@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rekap Operator - LOBB JEJAK PEMBARIS</title>
+  <style>
+    :root {
+      --accent: #B91C1C;
+      --accent-soft: #FEF2F2;
+      --accent-border: #FCA5A5;
+      --bg: #F8FAFC;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #64748B;
+      --line: #E2E8F0;
+    }
+    body.theme-genap {
+      --accent: #1D4ED8;
+      --accent-soft: #EFF6FF;
+      --accent-border: #93C5FD;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--card);
+      border-bottom: 2px solid var(--accent);
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-parity {
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #FFF;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-status {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #F1F5F9;
+      color: #475569;
+    }
+    .badge-status.saved { background: #DCFCE7; color: #166534; }
+    .badge-status.dq { background: #FEE2E2; color: #991B1B; }
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+    }
+    select, input[type="number"], button {
+      font: inherit;
+      border: 1px solid #CBD5E1;
+      border-radius: 5px;
+      padding: 5px 8px;
+      background: #FFF;
+      color: var(--text);
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFF;
+      border-color: var(--accent);
+    }
+    .btn-warn {
+      background: #FFFBEB;
+      color: #92400E;
+      border-color: #FCD34D;
+    }
+    .level-tabs {
+      display: inline-flex;
+      border: 1px solid #CBD5E1;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .level-tabs button {
+      border: none;
+      border-right: 1px solid #CBD5E1;
+      border-radius: 0;
+      padding: 5px 10px;
+      background: #FFF;
+    }
+    .level-tabs button:last-child { border-right: none; }
+    .level-tabs button.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .spacer { flex: 1; }
+
+    .container {
+      max-width: 1280px;
+      margin: 12px auto;
+      padding: 0 12px 120px;
+    }
+    .team-banner {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .team-title { font-size: 16px; font-weight: 700; }
+    .team-sub { font-size: 12px; color: var(--muted); }
+    .timer-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 6px 10px;
+      border-radius: 6px;
+    }
+    .timer-box input { width: 54px; text-align: center; font-weight: 700; }
+    .timer-result { font-size: 12px; font-weight: 700; min-width: 145px; }
+    .timer-result.over { color: #B91C1C; }
+    .timer-result.ok { color: #166534; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .card-header {
+      background: #F1F5F9;
+      border-bottom: 1px solid var(--line);
+      padding: 7px 10px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      border-bottom: 1px solid var(--line);
+      border-right: 1px solid #F1F5F9;
+      padding: 4px 6px;
+      text-align: left;
+    }
+    th:last-child, td:last-child { border-right: none; }
+    th {
+      background: #F8FAFC;
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: center;
+    }
+    td.num { width: 32px; text-align: center; color: var(--muted); }
+    td.score-td { width: 88px; text-align: center; padding: 2px 3px; }
+    .score-input {
+      width: 100%;
+      text-align: center;
+      font-weight: 700;
+      padding: 4px;
+      border: 1px solid #CBD5E1;
+      border-radius: 4px;
+    }
+    .score-input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+    tr.active-row td:first-child,
+    tr.active-row td:nth-child(2) {
+      background: var(--accent-soft);
+      font-weight: 600;
+    }
+    .ded-val { width: 85px; text-align: right; font-weight: 600; color: #B91C1C; }
+    .summary-table td:last-child { text-align: right; font-weight: 700; }
+    .summary-total td {
+      background: var(--accent-soft);
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    /* Bar cepat klik skor di bawah layar */
+    .quickbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: #FFFFFF;
+      border-top: 2px solid var(--accent);
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .quick-label { min-width: 180px; font-weight: 600; font-size: 12px; }
+    .quick-groups { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .q-group {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid #CBD5E1;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .q-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 6px 6px;
+      border-right: 1px solid rgba(0, 0, 0, 0.08);
+    }
+    .q-btn {
+      border: none;
+      border-right: 1px solid rgba(0, 0, 0, 0.08);
+      border-radius: 0;
+      padding: 6px 9px;
+      font-weight: 700;
+      min-width: 34px;
+    }
+    .q-btn:last-child { border-right: none; }
+    .q-btn:hover { filter: brightness(0.94); }
+    .toast {
+      position: fixed;
+      top: 64px;
+      right: 16px;
+      background: #0F172A;
+      color: #FFF;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      z-index: 90;
+      display: none;
+    }
+    .toast.show { display: block; }
+    .toast.error { background: #B91C1C; }
+    .toast.ok { background: #166534; }
+
+    @page { size: 215mm 330mm portrait; margin: 10mm; }
+    @media print {
+      .topbar, .quickbar, .no-print { display: none !important; }
+      body { background: #FFF; font-size: 11px; }
+      .container { margin: 0; padding: 0; max-width: none; }
+      .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span id="eventTitle">LOBB JEJAK PEMBARIS</span>
+      <span class="badge-parity" id="parityBadge">GANJIL</span>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="level-tabs" id="levelTabs">
+        <button type="button" data-level="SD">SD/MI</button>
+        <button type="button" data-level="SMP">SMP/MTs</button>
+        <button type="button" data-level="SMA">SMA/SMK/MA</button>
+      </div>
+
+      <select id="teamSelect" aria-label="Pilih Nomor Tampil"></select>
+      <button type="button" id="btnReload">Muat</button>
+
+      <select id="enterDir" aria-label="Arah Tombol Enter">
+        <option value="down">Enter: Ke Bawah (Per Juri)</option>
+        <option value="right">Enter: Ke Samping (J1 → J2)</option>
+      </select>
+
+      <span class="badge-status" id="statusBadge">Belum Diisi</span>
+    </div>
+
+    <div style="display:flex; gap:6px;">
+      <button type="button" id="btnEdit" class="btn-warn" style="display:none;">Ubah Nilai</button>
+      <button type="button" id="btnSave" class="btn-primary">Simpan Nilai</button>
+      <button type="button" id="btnPrint">Cetak F4</button>
+      <button type="button" id="btnLogout">Keluar</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="team-banner">
+      <div>
+        <div class="team-title" id="teamTitle">Pilih Nomor Tampil</div>
+        <div class="team-sub" id="teamSub">Tingkat: - | Juri 1 &amp; Juri 2</div>
+      </div>
+
+      <div class="timer-box">
+        <label for="timeMin"><strong>Waktu</strong></label>
+        <input type="number" id="timeMin" min="0" max="59" value="0" />
+        <span>:</span>
+        <input type="number" id="timeSec" min="0" max="59" value="0" />
+        <span class="timer-result ok" id="timerResult">Max 6:00 | Denda 0</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <span>A. PBB</span>
+            <span id="pbbCountLabel">0 Materi</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th style="text-align:left;">Materi PBB</th>
+                <th id="thPbbJ1">Juri 1</th>
+                <th id="thPbbJ2">Juri 2</th>
+              </tr>
+            </thead>
+            <tbody id="pbbBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <span>B. DANTON</span>
+            <span>5 Materi</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th style="text-align:left;">Aspek Danton</th>
+                <th id="thDantonJ1">Juri 1</th>
+                <th id="thDantonJ2">Juri 2</th>
+              </tr>
+            </thead>
+            <tbody id="dantonBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>C. PENGURANGAN POIN</span>
+            <span id="deductionTotalHeader">0</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th style="text-align:left;">Jenis Pelanggaran</th>
+                <th>Input</th>
+                <th>- Poin</th>
+              </tr>
+            </thead>
+            <tbody id="deductionBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span>REKAP TOTAL NILAI</span></div>
+          <table class="summary-table">
+            <tbody id="summaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="quickbar no-print" id="quickBar">
+    <div class="quick-label" id="quickLabel">Pilih sel nilai untuk tombol cepat</div>
+    <div class="quick-groups" id="quickGroups"></div>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="rekap.js"></script>
+</body>
+</html>
