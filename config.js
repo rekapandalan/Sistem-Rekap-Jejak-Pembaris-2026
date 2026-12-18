@@ -94,7 +94,7 @@
 
   global.APP_CONFIG = {
     // WAJIB DIGANTI dengan URL Deploy Web App dari 00. REKAP LOBB JEJAK PEMBARIS
-    API_URL: 'GANTI_URL_WEB_APP_APPS_SCRIPT_EXEC',
+    API_URL: 'https://script.google.com/macros/s/AKfycbwc6NsyPiPCyBvC-visjzLd2_Z6blors1n92he2nUUfogYFs2NOr8MGHtBTNa3hE7pO/exec',
 
     // Identitas lomba & branding
     EVENT: {
@@ -109,13 +109,13 @@
 
     // Referensi pemetaan spreadsheet (logika utama ada di WebApp.gs)
     SPREADSHEETS: {
-      REKAP: 'GANTI_ID_00_REKAP',
-      GANJIL_SD: 'GANTI_ID_01_GANJIL_SD',
-      GENAP_SD: 'GANTI_ID_02_GENAP_SD',
-      GANJIL_SMP: 'GANTI_ID_03_GANJIL_SMP',
-      GENAP_SMP: 'GANTI_ID_04_GENAP_SMP',
-      GANJIL_SMA: 'GANTI_ID_05_GANJIL_SMA',
-      GENAP_SMA: 'GANTI_ID_06_GENAP_SMA'
+      REKAP: '1HrUEbm8ttasUUslWlsr-GPmoFYPTfjyXkJ7M8OQu18Y',
+      GANJIL_SD: '1GO7AaEZIobhDL0GrOW6qiu1rdZlpa3-RP3cthBy0f-k',
+      GENAP_SD: '1th-RHUi0aEQFe8hev_9k4WPLTBq7alewvIWBMw4C5lQ',
+      GANJIL_SMP: '1_dz_viHnxVx0Woi48rEgAPNayYFwQ9sDunw0Qm1EHDE',
+      GENAP_SMP: '1AHEBqq4mekSfUOdD_FOKaw8mzrIh1CyR7BT7lsmD1Vw',
+      GANJIL_SMA: '1f3rvjU3PI5KIgaPA8g_nuoN0Vs-z6awGH8qXULEVshU',
+      GENAP_SMA: '181H2yGrlxXBq35KYoCCmkKXy2rRmIpPn29F5TlhRca4'
     },
 
     // Role login default (sinkron dengan tab LOGIN di 00. REKAP LOBB JEJAK PEMBARIS)
