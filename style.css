@@ -1350,12 +1350,13 @@ body.rekap-body {
   --header-start: #0f294a;
   --header-end: #1d4ed8;
 
-  /* Pemetaan Warna Kolom Sesuai Contoh: 0 Abu | K Merah | C Kuning | B Hijau | SB Biru */
+  /* Pemetaan Warna Kolom: 0 Abu | K Merah | C Kuning | B Hijau | SB Biru */
+  /* Aktif: Opsi 1 Solid Tajam (tanpa glow, kontras tinggi untuk angka putih) */
   --rk-th-0-bg: #263042;
   --rk-th-0-tx: #e2e8f0;
   --rk-col-0-bg: #181f2c;
   --rk-col-0-bd: #39465e;
-  --rk-btn-0-active: #64748b;
+  --rk-btn-0-active: #475569;
 
   --rk-th-k-bg: #6b222a;
   --rk-th-k-tx: #ffe4e6;
@@ -1368,22 +1369,25 @@ body.rekap-body {
   --rk-th-c-tx: #fef3c7;
   --rk-col-c-bg: #221d14;
   --rk-col-c-bd: #70551d;
-  --rk-btn-c-active: #d97706;
+  --rk-btn-c-active: #b45309;
   --rk-btn-c-tx: #fcd34d;
 
   --rk-th-b-bg: #1a5234;
   --rk-th-b-tx: #dcfce7;
   --rk-col-b-bg: #14211b;
   --rk-col-b-bd: #246441;
-  --rk-btn-b-active: #16a34a;
+  --rk-btn-b-active: #15803d;
   --rk-btn-b-tx: #86efac;
 
   --rk-th-sb-bg: #1e3a6e;
   --rk-th-sb-tx: #dbeafe;
   --rk-col-sb-bg: #141c2c;
   --rk-col-sb-bd: #2a4f91;
-  --rk-btn-sb-active: #2563eb;
+  --rk-btn-sb-active: #1d4ed8;
   --rk-btn-sb-tx: #93c5fd;
+
+  /* Jarak kosong antar kategori nilai */
+  --rk-tier-gap: 10px;
 
   background: var(--rk-bg);
   color: var(--rk-text);
@@ -2081,7 +2085,9 @@ body.rekap-body .modal-body {
   flex-wrap: wrap;
 }
 
-/* Matriks Penilaian (Sticky thead + Warna Kategori + Tombol Pill Besar & Rapat) */
+/* ============================================================
+ * MATRIKS PENILAIAN (Sticky thead + Jarak 10px + Solid Tajam)
+ * ============================================================ */
 .matrix-wrap {
   width: 100%;
   overflow: visible;
@@ -2091,7 +2097,7 @@ body.rekap-body .modal-body {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13.5px;
+  font-size: 15px;
 }
 
 /* Sticky Header terkunci di top: 0 viewport (solid opaque colors) */
@@ -2099,75 +2105,115 @@ body.rekap-body .modal-body {
   position: sticky;
   top: 0;
   z-index: 30;
-  padding: 11px 8px;
+  padding: 13px 10px;
   border-bottom: 2px solid #090c11;
-  border-right: 1.5px solid #0f141e;
+  border-right: none;
   background: #1c2331;
   color: #e2e8f0;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   text-align: center;
   white-space: nowrap;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
 }
 
-.matrix-table thead th:last-child {
-  border-right: none;
+.matrix-table thead th:first-child {
+  width: 52px;
+  min-width: 50px;
+  border-right: 1px solid #222b3a;
 }
 
 .matrix-table thead th.col-aba {
   text-align: left;
-  padding-left: 14px;
+  padding-left: 16px;
+  width: 32%;
+  min-width: 230px;
 }
 
-.matrix-table thead th.th-tier-0  { background: var(--rk-th-0-bg);  color: var(--rk-th-0-tx);  border-right-color: var(--rk-col-0-bd); }
-.matrix-table thead th.th-tier-k  { background: var(--rk-th-k-bg);  color: var(--rk-th-k-tx);  border-right-color: var(--rk-col-k-bd); }
-.matrix-table thead th.th-tier-c  { background: var(--rk-th-c-bg);  color: var(--rk-th-c-tx);  border-right-color: var(--rk-col-c-bd); }
-.matrix-table thead th.th-tier-b  { background: var(--rk-th-b-bg);  color: var(--rk-th-b-tx);  border-right-color: var(--rk-col-b-bd); }
-.matrix-table thead th.th-tier-sb { background: var(--rk-th-sb-bg); color: var(--rk-th-sb-tx); }
+/* Jarak kosong 10px antar kategori pada Sticky Header */
+.matrix-table thead th.th-tier-0,
+.matrix-table thead th:nth-child(3) {
+  background: var(--rk-th-0-bg);
+  color: var(--rk-th-0-tx);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 7%;
+}
+
+.matrix-table thead th.th-tier-k,
+.matrix-table thead th:nth-child(4) {
+  background: var(--rk-th-k-bg);
+  color: var(--rk-th-k-tx);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 13%;
+}
+
+.matrix-table thead th.th-tier-c,
+.matrix-table thead th:nth-child(5) {
+  background: var(--rk-th-c-bg);
+  color: var(--rk-th-c-tx);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 19%;
+}
+
+.matrix-table thead th.th-tier-b,
+.matrix-table thead th:nth-child(6) {
+  background: var(--rk-th-b-bg);
+  color: var(--rk-th-b-tx);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 19%;
+}
+
+.matrix-table thead th.th-tier-sb,
+.matrix-table thead th:nth-child(7) {
+  background: var(--rk-th-sb-bg);
+  color: var(--rk-th-sb-tx);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 7%;
+}
 
 /* Baris Pemisah Section (A. PBB / B. DANTON) Gelap & Tegas */
 .matrix-section-row td {
-  padding: 9px 14px;
+  padding: 10px 16px;
   background: #0a0d13;
   border-top: 2px solid #2b3548;
   border-bottom: 2px solid #2b3548;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #f8fafc;
 }
 
-/* Baris Nilai */
+/* Baris Nilai — Lebih lapang & proporsional */
 .matrix-table tbody tr.score-row td {
-  padding: 7px 6px;
+  padding: 10px 8px;
   border-bottom: 1px solid #222b3a;
-  border-right: 1px solid #222b3a;
+  border-right: none;
   vertical-align: middle;
   transition: background 0.12s ease;
 }
 
-.matrix-table tbody tr.score-row td:last-child {
-  border-right: none;
-}
-
 .cell-no {
-  width: 48px;
+  width: 52px;
+  min-width: 50px;
   text-align: center;
+  font-size: 15px;
   font-weight: 800;
   color: #34d399;
   font-variant-numeric: tabular-nums;
   background: var(--rk-surface);
+  border-right: 1px solid #222b3a !important;
 }
 
 .cell-aba {
-  min-width: 200px;
-  width: 100%;
-  padding: 7px 14px !important;
+  width: 32%;
+  min-width: 230px;
+  padding: 10px 16px !important;
+  font-size: 15.5px;
   font-weight: 700;
+  line-height: 1.3;
   color: var(--rk-text);
   background: var(--rk-surface);
 }
@@ -2208,71 +2254,77 @@ body.rekap-body .modal-body {
   box-shadow: inset 4px 0 0 var(--rk-accent);
 }
 
-/* Latar Lembut Kolom Kategori (Class + fallback nth-child) */
+/* Kolom Kategori dengan Jarak Kosong 10px (tanpa width: 1% agar proporsional) */
 .cell-tier {
-  width: 1%;
   text-align: center;
   white-space: nowrap;
-  padding: 7px 7px !important;
+  padding: 10px 10px !important;
 }
 
 .matrix-table tbody tr.score-row td.cell-tier-0,
 .matrix-table tbody tr.score-row td:nth-child(3) {
   background: var(--rk-col-0-bg);
-  border-right: 1.5px solid var(--rk-col-0-bd);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 7%;
 }
 
 .matrix-table tbody tr.score-row td.cell-tier-k,
 .matrix-table tbody tr.score-row td:nth-child(4) {
   background: var(--rk-col-k-bg);
-  border-right: 1.5px solid var(--rk-col-k-bd);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 13%;
 }
 
 .matrix-table tbody tr.score-row td.cell-tier-c,
 .matrix-table tbody tr.score-row td:nth-child(5) {
   background: var(--rk-col-c-bg);
-  border-right: 1.5px solid var(--rk-col-c-bd);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 19%;
 }
 
 .matrix-table tbody tr.score-row td.cell-tier-b,
 .matrix-table tbody tr.score-row td:nth-child(6) {
   background: var(--rk-col-b-bg);
-  border-right: 1.5px solid var(--rk-col-b-bd);
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 19%;
 }
 
 .matrix-table tbody tr.score-row td.cell-tier-sb,
 .matrix-table tbody tr.score-row td:nth-child(7) {
   background: var(--rk-col-sb-bg);
-  border-right: none;
+  border-left: var(--rk-tier-gap) solid var(--rk-bg);
+  width: 7%;
 }
 
-/* Grup Tombol Rapat dalam 1 Kategori */
+/* Grup Tombol dalam 1 Kategori */
 .score-btn-group {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 7px;
 }
 
-/* Tombol Pill Nilai Agak Besar — Highlight hanya di kapsulnya */
+/* Kapsul Nilai Lebih Lebar & Angka Lebih Besar (Opsi 1: Solid Tajam) */
 .score-btn {
-  min-width: 50px;
-  height: 38px;
-  padding: 0 11px;
+  min-width: 58px;
+  height: 44px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1.5px solid #39465e;
   background: #202838;
   color: #e2e8f0;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
+  letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  transition: transform 0.08s ease, box-shadow 0.12s ease, background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  text-shadow: none;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
 }
 
-.score-btn:hover:not(:disabled) {
+.score-btn:hover:not(:disabled):not(.active) {
   transform: translateY(-1px);
   background: #2b354a;
-  border-color: #64748b;
+  border-color: #94a3b8;
   color: #ffffff;
 }
 
@@ -2280,59 +2332,43 @@ body.rekap-body .modal-body {
   outline: none;
 }
 
-/* Warna Kapsul Saat Belum Aktif (lembut & tidak menyilaukan) */
-.score-btn.tier-0  { background: #232c3d; border-color: #42516b; color: #e2e8f0; }
-.score-btn.tier-k  { background: #2d1c22; border-color: #6e3038; color: #fecdd3; }
-.score-btn.tier-c  { background: #2c2416; border-color: #785b20; color: #fde68a; }
-.score-btn.tier-b  { background: #192b22; border-color: #296a46; color: #bbf7d0; }
-.score-btn.tier-sb { background: #18253c; border-color: #2c5296; color: #bfdbfe; }
+/* Warna Kapsul Saat Belum Aktif (redup lembut, bebas silau) */
+.score-btn.tier-0  { background: #1f2736; border-color: #475569; color: #f1f5f9; }
+.score-btn.tier-k  { background: #2b181d; border-color: #7f2f38; color: #fecdd3; }
+.score-btn.tier-c  { background: #292013; border-color: #85611e; color: #fde68a; }
+.score-btn.tier-b  { background: #15261e; border-color: #266b45; color: #bbf7d0; }
+.score-btn.tier-sb { background: #152238; border-color: #2d559e; color: #bfdbfe; }
 
-/* Highlight Kapsul Saat Dipilih/Aktif (tanpa kotak persegi luar) */
+/* Highlight Aktif — Opsi 1: Solid Tajam (warna solid kontras + border putih tegas, NOL glow blur) */
 .score-btn.active {
   color: #ffffff;
-  transform: scale(1.03);
+  border-width: 2px;
+  border-color: #ffffff;
+  text-shadow: none;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  transform: none;
 }
 
-.score-btn.active.tier-0 {
-  background: var(--rk-btn-0-active);
-  border-color: #cbd5e1;
-  box-shadow: 0 0 12px rgba(148, 163, 184, 0.52);
-}
-.score-btn.active.tier-k {
-  background: var(--rk-btn-k-active);
-  border-color: #fca5a5;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
-}
-.score-btn.active.tier-c {
-  background: var(--rk-btn-c-active);
-  border-color: #fde68a;
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.62);
-}
-.score-btn.active.tier-b {
-  background: var(--rk-btn-b-active);
-  border-color: #86efac;
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.62);
-}
-.score-btn.active.tier-sb {
-  background: var(--rk-btn-sb-active);
-  border-color: #93c5fd;
-  box-shadow: 0 0 14px rgba(59, 130, 246, 0.65);
-}
+.score-btn.active.tier-0  { background: var(--rk-btn-0-active);  border-color: #ffffff; }
+.score-btn.active.tier-k  { background: var(--rk-btn-k-active);  border-color: #ffffff; }
+.score-btn.active.tier-c  { background: var(--rk-btn-c-active);  border-color: #ffffff; }
+.score-btn.active.tier-b  { background: var(--rk-btn-b-active);  border-color: #ffffff; }
+.score-btn.active.tier-sb { background: var(--rk-btn-sb-active); border-color: #ffffff; }
 
-/* Highlight Kapsul Saat Difokus Keyboard (seperti efek fokus lembut di kapsul) */
+/* Fokus Keyboard Tajam Tanpa Glow Blur */
 .score-btn.btn-focused:not(.active),
 .score-btn:focus-visible:not(.active) {
-  box-shadow: 0 0 0 2.5px #f8fafc, 0 0 12px rgba(248, 250, 252, 0.35);
+  box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #f8fafc;
 }
 
-.score-btn.tier-k.btn-focused:not(.active)  { background: rgba(220, 38, 38, 0.35);  border-color: #f87171; box-shadow: 0 0 0 2.5px rgba(248, 113, 113, 0.72); }
-.score-btn.tier-c.btn-focused:not(.active)  { background: rgba(217, 119, 6, 0.35);  border-color: #fbbf24; box-shadow: 0 0 0 2.5px rgba(251, 191, 36, 0.72); }
-.score-btn.tier-b.btn-focused:not(.active)  { background: rgba(22, 163, 74, 0.35);  border-color: #4ade80; box-shadow: 0 0 0 2.5px rgba(74, 222, 128, 0.72); }
-.score-btn.tier-sb.btn-focused:not(.active) { background: rgba(37, 99, 235, 0.35);  border-color: #60a5fa; box-shadow: 0 0 0 2.5px rgba(96, 165, 250, 0.72); }
+.score-btn.tier-k.btn-focused:not(.active)  { background: rgba(220, 38, 38, 0.35);  border-color: #f87171; box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #f87171; }
+.score-btn.tier-c.btn-focused:not(.active)  { background: rgba(217, 119, 6, 0.35);  border-color: #fbbf24; box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #fbbf24; }
+.score-btn.tier-b.btn-focused:not(.active)  { background: rgba(22, 163, 74, 0.35);  border-color: #4ade80; box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #4ade80; }
+.score-btn.tier-sb.btn-focused:not(.active) { background: rgba(37, 99, 235, 0.35);  border-color: #60a5fa; box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #60a5fa; }
 
 .score-btn.active.btn-focused,
 .score-btn.active:focus-visible {
-  box-shadow: 0 0 0 2.5px #ffffff, 0 0 16px rgba(255, 255, 255, 0.38);
+  box-shadow: 0 0 0 2px var(--rk-bg), 0 0 0 4px #f8fafc;
 }
 
 /* Tab Pengurangan Poin — 1 Kolom Penuh Dark Mode */
@@ -2733,15 +2769,8 @@ body.rekap-body .modal-body {
   }
 }
 
-@media (max-width: 1024px) {
-  .rekap-summary-grid,
-  .recap-detail-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 900px) {
-  /* Di layar kecil agar bisa scroll horizontal & thead tetap nempel di container */
+@media (max-width: 1120px) {
+  /* Di layar laptop kecil/tablet agar bisa scroll horizontal & thead tetap nempel di container */
   .matrix-wrap {
     overflow-x: auto;
     overflow-y: auto;
@@ -2750,7 +2779,18 @@ body.rekap-body .modal-body {
   }
 }
 
+@media (max-width: 1024px) {
+  .rekap-summary-grid,
+  .recap-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
+  body.rekap-body {
+    --rk-tier-gap: 6px;
+  }
+
   /* Login mobile: bertumpuk vertikal dengan lengkungan bawah */
   body.login-body {
     padding: 14px;
@@ -2864,6 +2904,19 @@ body.rekap-body .modal-body {
     padding: 10px 8px 32px;
   }
 
+  .cell-aba {
+    min-width: 190px;
+    font-size: 14px;
+  }
+
+  .cell-tier {
+    padding: 8px 8px !important;
+  }
+
+  .score-btn-group {
+    gap: 5px;
+  }
+
   /* Pengurangan Poin mobile */
   .penalty-row {
     grid-template-columns: 30px minmax(0, 1fr) auto;
@@ -2900,10 +2953,10 @@ body.rekap-body .modal-body {
   }
 
   .score-btn {
-    min-width: 42px;
-    height: 35px;
-    padding: 0 8px;
-    font-size: 12.5px;
+    min-width: 46px;
+    height: 38px;
+    padding: 0 9px;
+    font-size: 13.5px;
   }
 
   .grand-total-card {
