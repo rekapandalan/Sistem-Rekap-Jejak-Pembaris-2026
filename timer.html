@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timer Tampil — LOBB JEJAK PEMBARIS</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* Style khusus halaman Timer (memakai variabel dari style.css) */
+    body.timer-page {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .timer-container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Baris tab tingkat */
+    .level-tabs {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .level-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .level-tab:hover:not(.active) {
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text);
+    }
+
+    .level-tab.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .team-select-topbar {
+      min-width: 210px;
+      max-width: 300px;
+      font-weight: 600;
+    }
+
+    /* Header tim aktif */
+    .team-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--accent);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .team-banner.parity-ganjil {
+      border-left-color: #b91c1c;
+    }
+
+    .team-banner.parity-genap {
+      border-left-color: #1d4ed8;
+    }
+
+    .team-identity {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .team-no-box {
+      min-width: 56px;
+      height: 56px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      line-height: 1.05;
+    }
+
+    .team-banner.parity-ganjil .team-no-box { background: #b91c1c; }
+    .team-banner.parity-genap .team-no-box  { background: #1d4ed8; }
+
+    .team-no-caption {
+      font-size: 9px;
+      font-weight: 700;
+      opacity: 0.85;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .team-no-value {
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .team-meta {
+      min-width: 0;
+    }
+
+    .team-name {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+
+    .team-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-ganjil-soft {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+
+    .badge-genap-soft {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #93c5fd;
+    }
+
+    .team-nav-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Grid utama: Stopwatch kiri | Kontrol & Ringkasan kanan */
+    .timer-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .stopwatch-card-body {
+      padding: 20px 18px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .lock-banner {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 0;
+    }
+
+    /* Ring SVG Stopwatch */
+    .ring-wrap {
+      position: relative;
+      width: 268px;
+      height: 268px;
+      max-width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: #e2e8f0;
+      stroke-width: 14;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 14;
+      stroke-linecap: round;
+      transition: stroke 0.2s ease;
+    }
+
+    .ring-wrap.state-warning .ring-progress {
+      stroke: #d97706;
+    }
+
+    .ring-wrap.state-overtime .ring-progress {
+      stroke: #dc2626;
+    }
+
+    .ring-wrap.state-overtime .ring-center-time {
+      color: #b91c1c;
+    }
+
+    .ring-wrap.state-warning .ring-center-time {
+      color: #b45309;
+    }
+
+    .ring-center {
+      position: absolute;
+      inset: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .ring-center-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .ring-center-time {
+      font-size: 56px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -1px;
+      color: var(--text);
+    }
+
+    .ring-center-sub {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 2px;
+      min-height: 20px;
+    }
+
+    .ring-center-status {
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .ring-wrap.state-warning .ring-center-status {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-color: var(--warning-border);
+    }
+
+    .ring-wrap.state-overtime .ring-center-status {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: var(--danger-border);
+      animation: pulse-overtime 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-overtime {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .ring-center-max {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Tombol kontrol utama stopwatch */
+    .stopwatch-controls {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-timer-main {
+      padding: 13px 18px;
+      font-size: 15px;
+      font-weight: 800;
+      border-radius: var(--radius-md);
+    }
+
+    .btn-timer-stop {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #ffffff;
+    }
+
+    .btn-timer-stop:hover:not(:disabled) {
+      background: #b91c1c;
+      border-color: #b91c1c;
+    }
+
+    .nudge-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .kbd-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font-family: inherit;
+    }
+
+    /* Kolom kanan */
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .stat-tile {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .stat-tile.stat-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+    }
+
+    .stat-tile.stat-success {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+    }
+
+    .stat-tile.stat-warning {
+      background: var(--warning-bg);
+      border-color: var(--warning-border);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      margin-bottom: 3px;
+    }
+
+    .stat-tile.stat-danger .stat-label  { color: #991b1b; }
+    .stat-tile.stat-success .stat-label { color: #166534; }
+    .stat-tile.stat-warning .stat-label { color: #854d0e; }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.15;
+    }
+
+    .stat-tile.stat-danger .stat-value  { color: #991b1b; }
+    .stat-tile.stat-success .stat-value { color: #166534; }
+    .stat-tile.stat-warning .stat-value { color: #854d0e; }
+
+    .sheet-snapshot {
+      background: var(--bg);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 14px;
+      margin-bottom: 12px;
+    }
+
+    .save-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Input manual menit & detik */
+    .manual-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    .manual-colon {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-muted);
+      padding-bottom: 7px;
+      text-align: center;
+    }
+
+    .manual-input {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 7px 8px;
+    }
+
+    .manual-note {
+      margin: 8px 0 0;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Daftar cepat semua nomor tampil */
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .team-chips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+    }
+
+    .team-chip {
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 8px 9px;
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .team-chip:hover {
+      border-color: var(--accent);
+      background: var(--surface-alt);
+    }
+
+    .team-chip.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .team-chip.status-ok {
+      border-left: 4px solid #16a34a;
+    }
+
+    .team-chip.status-overtime {
+      border-left: 4px solid #dc2626;
+    }
+
+    .team-chip-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .team-chip-no {
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .team-chip-time {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .team-chip.status-ok .team-chip-time { color: #15803d; }
+    .team-chip.status-overtime .team-chip-time { color: #b91c1c; }
+
+    .team-chip-name {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-state {
+      padding: 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .loading-overlay {
+      width: 100%;
+      padding: 18px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    /* Responsif HP & Tablet */
+    @media (max-width: 860px) {
+      .timer-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .timer-container {
+        padding: 10px;
+        gap: 10px;
+      }
+      .team-select-topbar {
+        min-width: 0;
+        width: 100%;
+        max-width: none;
+      }
+      .ring-wrap {
+        width: 240px;
+        height: 240px;
+      }
+      .ring-center-time {
+        font-size: 48px;
+      }
+      .stopwatch-controls {
+        grid-template-columns: 1fr;
+      }
+      .manual-row {
+        grid-template-columns: 1fr auto 1fr;
+      }
+      .manual-row .btn-apply-manual {
+        grid-column: 1 / -1;
+      }
+      .team-chips-grid {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+      }
+    }
+  </style>
+</head>
+<body class="timer-page theme-timer">
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <img id="eventLogo" class="brand-logo-sm hidden" alt="Logo LOBB JEJAK PEMBARIS" />
+      <div id="eventLogoFallback" class="brand-fallback-sm" aria-hidden="true">JP</div>
+      <div class="brand-text">
+        <span class="brand-name" id="eventName">LOBB JEJAK PEMBARIS</span>
+        <span class="brand-sub">Operator Timer Tampil</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <span class="badge badge-parity" id="roleBadge">TIMER</span>
+
+      <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Pilih Tingkat">
+        <button type="button" class="level-tab active" data-level="SD" role="tab" aria-selected="true">SD/MI</button>
+        <button type="button" class="level-tab" data-level="SMP" role="tab" aria-selected="false">SMP/MTs</button>
+        <button type="button" class="level-tab" data-level="SMA" role="tab" aria-selected="false">SMA/SMK/MA</button>
+      </div>
+
+      <select id="teamSelect" class="form-select form-select-inline team-select-topbar" aria-label="Pilih Nomor Tampil">
+        <option value="">Memuat daftar tim...</option>
+      </select>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="btnToggleSound" class="btn btn-sm" title="Aktif/nonaktif bunyi peringatan 5:00, 5:30, 6:00">
+        Suara: Aktif
+      </button>
+      <button type="button" id="btnRefresh" class="btn btn-sm" title="Segarkan daftar &amp; data tim dari spreadsheet">
+        Segarkan
+      </button>
+      <button type="button" id="btnLogout" class="btn btn-danger btn-sm">
+        Keluar
+      </button>
+    </div>
+  </header>
+
+  <main class="timer-container">
+    <!-- Alert error / info global -->
+    <div id="pageAlert" class="alert alert-error hidden" role="alert"></div>
+
+    <!-- Banner Tim Aktif -->
+    <section class="team-banner" id="teamBanner" aria-label="Informasi Tim Aktif">
+      <div class="team-identity">
+        <div class="team-no-box">
+          <span class="team-no-caption">NO</span>
+          <span class="team-no-value tabular" id="activeTeamNo">--</span>
+        </div>
+        <div class="team-meta">
+          <h1 class="team-name" id="activeTeamName">Pilih nomor tampil</h1>
+          <div class="team-badges">
+            <span class="badge badge-neutral" id="activeLevelBadge">SD/MI</span>
+            <span class="badge badge-neutral hidden" id="activeParityBadge">-</span>
+            <span class="badge badge-neutral" id="activeRecordBadge">Belum Dipilih</span>
+            <span class="badge badge-warning hidden" id="dirtyBadge">Belum Disimpan</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="team-nav-btns">
+        <button type="button" id="btnPrevTeam" class="btn btn-sm" disabled>&larr; Sebelumnya</button>
+        <button type="button" id="btnNextTeam" class="btn btn-sm" disabled>Berikutnya &rarr;</button>
+      </div>
+    </section>
+
+    <!-- Grid Utama: Stopwatch & Panel Kontrol -->
+    <div class="timer-grid">
+      <!-- KIRI: STOPWATCH MELINGKAR -->
+      <section class="card" aria-label="Stopwatch Penampilan">
+        <div class="card-header">
+          <span>Stopwatch Penampilan</span>
+          <span class="badge badge-neutral tabular" id="maxTimeHeaderBadge">Maks 6:00 · Penalti -5 / dtk</span>
+        </div>
+
+        <div class="card-body stopwatch-card-body">
+          <!-- Banner saat waktu tim sudah tersimpan & terkunci -->
+          <div id="lockBanner" class="alert alert-success lock-banner hidden">
+            <span>Waktu tim ini sudah tersimpan di spreadsheet. Klik <strong>Ubah Waktu</strong> jika ingin mengulang atau mengoreksi.</span>
+            <button type="button" id="btnUnlockTop" class="btn btn-warning btn-sm">Ubah Waktu</button>
+          </div>
+
+          <!-- Ring SVG -->
+          <div class="ring-wrap" id="ringWrap">
+            <svg class="ring-svg" viewBox="0 0 260 260" aria-hidden="true">
+              <circle class="ring-track" cx="130" cy="130" r="112"></circle>
+              <circle
+                id="ringProgress"
+                class="ring-progress"
+                cx="130"
+                cy="130"
+                r="112"
+                transform="rotate(-90 130 130)"
+              ></circle>
+            </svg>
+
+            <div class="ring-center">
+              <span class="ring-center-label" id="ringLabel">SIAP</span>
+              <span class="ring-center-time tabular" id="timerDisplay">0:00</span>
+              <span class="ring-center-sub tabular" id="timerSubDisplay">.0</span>
+              <span class="ring-center-status tabular" id="timerLiveStatus">Tepat Waktu</span>
+              <span class="ring-center-max tabular" id="timerMaxHint">Batas maksimal 6:00</span>
+            </div>
+          </div>
+
+          <!-- Tombol Utama -->
+          <div class="stopwatch-controls">
+            <button type="button" id="btnStartPause" class="btn btn-primary btn-timer-main" disabled>
+              Mulai Timer
+            </button>
+            <button type="button" id="btnReset" class="btn btn-timer-main" disabled>
+              Reset 0:00
+            </button>
+          </div>
+
+          <!-- Koreksi cepat +/- 1 detik -->
+          <div class="nudge-row">
+            <button type="button" id="btnMinus1" class="btn btn-sm" disabled>&minus;1 dtk</button>
+            <button type="button" id="btnPlus1" class="btn btn-sm" disabled>+1 dtk</button>
+            <button type="button" id="btnMinus5" class="btn btn-sm" disabled>&minus;5 dtk</button>
+            <button type="button" id="btnPlus5" class="btn btn-sm" disabled>+5 dtk</button>
+          </div>
+
+          <p class="kbd-hint">
+            Pintasan laptop: <span class="kbd">Spasi</span> Mulai / Jeda &nbsp;&middot;&nbsp; <span class="kbd">Ctrl</span>+<span class="kbd">S</span> Simpan Waktu
+          </p>
+        </div>
+      </section>
+
+      <!-- KANAN: RINGKASAN, SIMPAN & INPUT MANUAL -->
+      <div class="side-stack">
+        <!-- Kartu Ringkasan & Simpan -->
+        <section class="card" aria-label="Ringkasan Waktu & Simpan">
+          <div class="card-header">
+            <span>Ringkasan &amp; Simpan ke Spreadsheet</span>
+            <span class="badge badge-neutral tabular" id="sheetTargetBadge">Sel F6</span>
+          </div>
+          <div class="card-body">
+            <div class="summary-grid">
+              <div class="stat-tile" id="statTimeTile">
+                <div class="stat-label">Waktu Tampil</div>
+                <div class="stat-value tabular" id="statTimeValue">0:00</div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-label">Batas Waktu</div>
+                <div class="stat-value tabular" id="statMaxValue">6:00</div>
+              </div>
+              <div class="stat-tile stat-success" id="statStatusTile">
+                <div class="stat-label">Selisih / Status</div>
+                <div class="stat-value tabular" id="statOvertimeLabel">Tepat Waktu</div>
+              </div>
+              <div class="stat-tile stat-success" id="statPenaltyTile">
+                <div class="stat-label">Penalti Overtime</div>
+                <div class="stat-value tabular" id="statPenaltyValue">0</div>
+              </div>
+            </div>
+
+            <div class="sheet-snapshot" id="sheetSnapshot">
+              <span><strong>Tersimpan di Sheet:</strong> <span class="tabular" id="snapTime">-</span></span>
+              <span><strong>Status (I6):</strong> <span id="snapStatus">-</span></span>
+              <span><strong>Penalti (J6):</strong> <span class="tabular" id="snapPenalty">-</span></span>
+            </div>
+
+            <div class="save-actions">
+              <button type="button" id="btnSaveTimer" class="btn btn-primary btn-lg btn-block" disabled>
+                Simpan Waktu ke Spreadsheet
+              </button>
+              <button type="button" id="btnUnlockEdit" class="btn btn-warning btn-block hidden">
+                Ubah Waktu Tim Ini
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Kartu Input Manual Menit & Detik -->
+        <section class="card" aria-label="Input Manual Waktu">
+          <div class="card-header">
+            <span>Input Manual (Menit : Detik)</span>
+            <span class="badge badge-neutral">Cadangan</span>
+          </div>
+          <div class="card-body">
+            <div id="manualError" class="alert alert-error hidden" role="alert"></div>
+            <div class="manual-row">
+              <div>
+                <label class="form-label" for="manualMin">Menit</label>
+                <input
+                  type="number"
+                  id="manualMin"
+                  class="form-input manual-input tabular"
+                  min="0"
+                  max="59"
+                  step="1"
+                  inputmode="numeric"
+                  placeholder="0"
+                  disabled
+                />
+              </div>
+              <div class="manual-colon" aria-hidden="true">:</div>
+              <div>
+                <label class="form-label" for="manualSec">Detik (0–59)</label>
+                <input
+                  type="number"
+                  id="manualSec"
+                  class="form-input manual-input tabular"
+                  min="0"
+                  max="59"
+                  step="1"
+                  inputmode="numeric"
+                  placeholder="00"
+                  disabled
+                />
+              </div>
+              <button type="button" id="btnApplyManual" class="btn btn-primary btn-apply-manual" disabled>
+                Terapkan
+              </button>
+            </div>
+            <p class="manual-note">
+              Gunakan jika mengambil waktu dari stopwatch panitia lapangan. Setelah klik <strong>Terapkan</strong>, tekan <strong>Simpan Waktu ke Spreadsheet</strong>.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Daftar Cepat Nomor Tampil -->
+    <section class="card" aria-label="Daftar Nomor Tampil">
+      <div class="card-header">
+        <div>
+          <span>Daftar Nomor Tampil</span>
+          <span class="badge badge-neutral tabular" id="progressBadge">0 / 0 tercatat</span>
+        </div>
+        <div class="filter-pills" role="group" aria-label="Filter Status Tim">
+          <button type="button" class="pill-btn active" data-filter="all">Semua</button>
+          <button type="button" class="pill-btn" data-filter="pending">Belum</button>
+          <button type="button" class="pill-btn" data-filter="done">Sudah</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="teamChipsLoading" class="loading-overlay">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Memuat daftar tim dari spreadsheet...</span>
+        </div>
+        <div id="teamChipsGrid" class="team-chips-grid hidden"></div>
+        <div id="teamChipsEmpty" class="empty-state hidden">Tidak ada tim pada filter ini.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer" id="appFooter">
+    REKAP ANDALAN &nbsp;|&nbsp; IG : rekapandalan &nbsp;|&nbsp; cosmoatribut
+  </footer>
+
+  <!-- Modal Konfirmasi Generik -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="confirmTitle">Konfirmasi</span>
+        <button type="button" id="confirmCloseX" class="btn btn-ghost btn-sm" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body" id="confirmMessage">Apakah kamu yakin?</div>
+      <div class="modal-footer">
+        <button type="button" id="confirmCancelBtn" class="btn">Batal</button>
+        <button type="button" id="confirmOkBtn" class="btn btn-primary">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>
