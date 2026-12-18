@@ -1,245 +1,424 @@
 /**
- * api.js — Helper Komunikasi Apps Script, Sesi Login & Utilitas UI
- * LOBB JEJAK PEMBARIS (1 Folder Flat)
+ * Client API & Helper Bersama — LOBB JEJAK PEMBARIS 2026
+ * Menggunakan Content-Type: text/plain agar bebas CORS preflight.
  */
+(function () {
+  const CFG = window.APP_CONFIG;
+  const TEAMS_PREFIX = CFG.TEAMS_CACHE_PREFIX || 'ljp2026_teams_';
+  const TEAMS_TTL_MS = Number(CFG.TEAMS_CACHE_TTL_MS) || 60000;
+  const RUBRIK_PREFIX = 'ljp2026_rubrik_';
+  const RUBRIK_TTL_MS = 10 * 60 * 1000;
+  const PDF_TIMEOUT_MS = Number(CFG.EXPORT_PDF_TIMEOUT_MS) || 45000;
 
-(function (global) {
-  'use strict';
-
-  const LAST_ROLE_STORAGE_KEY = 'rekap_jejak_pembaris_last_role_v1';
-  const GET_TIMEOUT_MS = 25000;
-  const POST_TIMEOUT_MS = 35000;
-
-  function getConfig() {
-    if (!global.APP_CONFIG) {
-      throw new Error('config.js belum dimuat. Pastikan tag script config.js berada sebelum api.js.');
-    }
-    return global.APP_CONFIG;
-  }
-
-  function isConfigured() {
-    const cfg = getConfig();
-    const url = String(cfg.API_URL || '').trim();
-    return Boolean(url) && /^https?:\/\//i.test(url) && url.indexOf('GANTI_URL_') !== 0;
-  }
-
-  function getApiUrl() {
-    const cfg = getConfig();
-    if (!isConfigured()) {
-      throw new Error('API_URL di config.js belum diisi dengan URL Deploy Web App Apps Script (/exec).');
-    }
-    return String(cfg.API_URL).trim();
-  }
-
-  async function parseAppsScriptResponse(response) {
-    const text = await response.text();
-    let json = null;
-
-    try {
-      json = JSON.parse(text);
-    } catch (_) {
-      const lower = text.toLowerCase();
-      if (lower.indexOf('accounts.google.com') >= 0 || lower.indexOf('sign in') >= 0 || lower.indexOf('<html') >= 0) {
-        throw new Error(
-          'Server mengembalikan halaman HTML, bukan JSON. Pastikan akses deploy Web App di Apps Script disetel ke "Siapa saja" (Anyone) dan URL di config.js berakhiran /exec.'
-        );
-      }
-      throw new Error('Respons server tidak valid (HTTP ' + response.status + ').');
-    }
-
-    if (!response.ok) {
-      throw new Error(json && json.message ? json.message : 'Gagal menghubungi server (HTTP ' + response.status + ').');
-    }
-    if (!json || json.ok !== true) {
-      throw new Error(json && json.message ? json.message : 'Permintaan gagal diproses server.');
-    }
-    return json;
-  }
-
-  async function requestGet(action, params) {
-    const baseUrl = getApiUrl();
-    const qs = new URLSearchParams();
-    qs.set('action', action);
-    if (params && typeof params === 'object') {
-      Object.keys(params).forEach(function (k) {
-        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
-          qs.set(k, String(params[k]));
-        }
-      });
-    }
-    // Cache-buster agar data spreadsheet selalu segar
-    qs.set('_ts', String(Date.now()));
-
-    const sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, GET_TIMEOUT_MS);
-
-    try {
-      const res = await fetch(baseUrl + sep + qs.toString(), {
-        method: 'GET',
-        redirect: 'follow',
-        cache: 'no-store',
-        signal: controller.signal
-      });
-      return await parseAppsScriptResponse(res);
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('Waktu tunggu server habis. Periksa koneksi internet lalu coba lagi.');
-      }
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function requestPost(action, payload) {
-    const baseUrl = getApiUrl();
-    const body = Object.assign({ action: action }, payload || {});
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, POST_TIMEOUT_MS);
-
-    try {
-      // Pakai text/plain agar Google Apps Script tidak terkena preflight CORS OPTIONS
-      const res = await fetch(baseUrl, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      return await parseAppsScriptResponse(res);
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('Penyimpanan terlalu lama merespons. Cek spreadsheet sebelum menekan Simpan ulang.');
-      }
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  /* =========================================================
-   * MANAJEMEN SESI (localStorage)
-   * ========================================================= */
-
-  function getRolePreset(roleKey) {
-    const cfg = getConfig();
-    const list = Array.isArray(cfg.DEFAULT_ROLES) ? cfg.DEFAULT_ROLES : [];
-    const target = String(roleKey || '').toLowerCase().trim();
-    return list.find(function (r) {
-      return String(r.key || '').toLowerCase() === target ||
-             String(r.sheetRole || '').toLowerCase() === target ||
-             String(r.label || '').toLowerCase() === target;
-    }) || null;
-  }
-
-  function saveSession(sessionData) {
-    const cfg = getConfig();
-    const preset = getRolePreset(sessionData.roleKey);
-    const enriched = {
-      roleKey: sessionData.roleKey,
-      roleLabel: sessionData.roleLabel || (preset ? preset.label : sessionData.roleKey),
-      parity: sessionData.parity || (preset ? preset.parity : 'all'),
-      targetPage: sessionData.targetPage || (preset ? preset.targetPage : 'rekap.html'),
-      theme: sessionData.theme || (preset ? preset.theme : 'theme-ganjil'),
-      loginAt: sessionData.loginAt || new Date().toISOString()
-    };
-    localStorage.setItem(cfg.STORAGE_KEY, JSON.stringify(enriched));
-    return enriched;
-  }
-
+  /* ============================================================
+   * SESI & AUTENTIKASI
+   * ============================================================ */
   function getSession() {
     try {
-      const cfg = getConfig();
-      const raw = localStorage.getItem(cfg.STORAGE_KEY);
+      const raw = localStorage.getItem(CFG.SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.roleKey) return null;
+      if (!parsed || !parsed.token || !parsed.session) return null;
+      if (parsed.session.exp && Date.now() > Number(parsed.session.exp)) {
+        clearSession();
+        return null;
+      }
       return parsed;
-    } catch (_) {
+    } catch (e) {
       return null;
     }
+  }
+
+  function setSession(token, session) {
+    localStorage.setItem(CFG.SESSION_KEY, JSON.stringify({ token, session }));
   }
 
   function clearSession() {
-    try {
-      const cfg = getConfig();
-      localStorage.removeItem(cfg.STORAGE_KEY);
-    } catch (_) {
-      // Abaikan jika localStorage diblokir
-    }
+    localStorage.removeItem(CFG.SESSION_KEY);
   }
 
-  function requireSession(allowedRoleKeys) {
-    const session = getSession();
-    if (!session) {
-      global.location.replace('index.html');
+  function requireRole(allowedRoleKeys) {
+    const auth = getSession();
+    if (!auth) {
+      window.location.replace('index.html');
       return null;
     }
     if (Array.isArray(allowedRoleKeys) && allowedRoleKeys.length > 0) {
-      if (allowedRoleKeys.indexOf(session.roleKey) === -1) {
-        global.location.replace(session.targetPage || 'index.html');
+      if (!allowedRoleKeys.includes(auth.session.roleKey)) {
+        window.location.replace(auth.session.page || 'index.html');
         return null;
       }
     }
-    return session;
+    return auth;
   }
 
-  function logout(redirectUrl) {
+  function logout() {
+    clearTeamsCache();
+    clearRubrikCache();
     clearSession();
-    global.location.href = redirectUrl || 'index.html';
+    window.location.replace('index.html');
   }
 
-  function saveLastRole(roleKey) {
-    try {
-      localStorage.setItem(LAST_ROLE_STORAGE_KEY, String(roleKey || ''));
-    } catch (_) {}
+  /* ============================================================
+   * CACHE SESSIONSTORAGE (DAFTAR TIM & RUBRIK)
+   * ============================================================ */
+  function teamsCacheKey_(tingkat, roleKey) {
+    return TEAMS_PREFIX + String(roleKey || 'guest') + '_' + String(tingkat || '').toUpperCase();
   }
 
-  function getLastRole() {
+  function readTeamsCache_(tingkat) {
+    const auth = getSession();
+    if (!auth) return null;
     try {
-      return localStorage.getItem(LAST_ROLE_STORAGE_KEY) || '';
-    } catch (_) {
-      return '';
+      const raw = sessionStorage.getItem(teamsCacheKey_(tingkat, auth.session.roleKey));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.teams)) return null;
+      if (Date.now() - Number(parsed.savedAt || 0) > TEAMS_TTL_MS) {
+        sessionStorage.removeItem(teamsCacheKey_(tingkat, auth.session.roleKey));
+        return null;
+      }
+      return parsed;
+    } catch (e) {
+      return null;
     }
   }
 
-  /* =========================================================
-   * UTILITAS UI BERSAMA
-   * ========================================================= */
+  function writeTeamsCache_(tingkat, payload) {
+    const auth = getSession();
+    if (!auth || !payload || !Array.isArray(payload.teams)) return;
+    try {
+      sessionStorage.setItem(
+        teamsCacheKey_(tingkat, auth.session.roleKey),
+        JSON.stringify({
+          savedAt: Date.now(),
+          tingkat: payload.tingkat || tingkat,
+          parity: payload.parity || auth.session.parity,
+          teams: payload.teams
+        })
+      );
+    } catch (e) {}
+  }
 
-  function ensureToastContainer() {
-    let container = document.getElementById('toastContainer');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'toastContainer';
-      container.className = 'toast-container';
-      document.body.appendChild(container);
+  function patchCachedTeam(tingkat, no, patch) {
+    const cached = readTeamsCache_(tingkat);
+    if (!cached) return;
+    const auth = getSession();
+    if (!auth) return;
+    const targetNo = Number(no);
+    let updated = false;
+    const nextTeams = cached.teams.map((team) => {
+      if (Number(team.no) !== targetNo) return team;
+      updated = true;
+      return Object.assign({}, team, patch);
+    });
+    if (!updated) return;
+    try {
+      sessionStorage.setItem(
+        teamsCacheKey_(tingkat, auth.session.roleKey),
+        JSON.stringify(Object.assign({}, cached, { teams: nextTeams, savedAt: Date.now() }))
+      );
+    } catch (e) {}
+  }
+
+  function clearTeamsCache(tingkat) {
+    try {
+      const toRemove = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (!key || key.indexOf(TEAMS_PREFIX) !== 0) continue;
+        if (!tingkat || key.endsWith('_' + String(tingkat).toUpperCase())) {
+          toRemove.push(key);
+        }
+      }
+      toRemove.forEach((k) => sessionStorage.removeItem(k));
+    } catch (e) {}
+  }
+
+  function readRubrikCache_(tingkat) {
+    try {
+      const raw = sessionStorage.getItem(RUBRIK_PREFIX + String(tingkat || '').toUpperCase());
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.rubrik) return null;
+      if (Date.now() - Number(parsed.savedAt || 0) > RUBRIK_TTL_MS) {
+        sessionStorage.removeItem(RUBRIK_PREFIX + String(tingkat || '').toUpperCase());
+        return null;
+      }
+      return parsed.rubrik;
+    } catch (e) {
+      return null;
     }
-    return container;
   }
 
-  function showToast(message, type, durationMs) {
-    const container = ensureToastContainer();
-    const el = document.createElement('div');
-    const kind = type || 'info';
-    el.className = 'toast toast-' + kind;
-    el.setAttribute('role', 'status');
-    el.textContent = String(message || '');
-    container.appendChild(el);
-
-    const ttl = Number(durationMs) > 0 ? Number(durationMs) : 3200;
-    setTimeout(function () {
-      el.style.opacity = '0';
-      el.style.transition = 'opacity 0.2s ease';
-      setTimeout(function () {
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }, 220);
-    }, ttl);
+  function writeRubrikCache_(tingkat, rubrik) {
+    if (!rubrik) return;
+    try {
+      sessionStorage.setItem(
+        RUBRIK_PREFIX + String(tingkat || '').toUpperCase(),
+        JSON.stringify({ savedAt: Date.now(), rubrik })
+      );
+    } catch (e) {}
   }
 
-  function escapeHtml(str) {
-    return String(str === null || str === undefined ? '' : str)
+  function clearRubrikCache() {
+    try {
+      const toRemove = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && key.indexOf(RUBRIK_PREFIX) === 0) toRemove.push(key);
+      }
+      toRemove.forEach((k) => sessionStorage.removeItem(k));
+    } catch (e) {}
+  }
+
+  /* ============================================================
+   * HTTP REQUEST & SANITASI ERROR
+   * ============================================================ */
+  async function rawFetch_(payload, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs || CFG.REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(CFG.API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        if (res.status === 403) {
+          throw new Error('Akses ditolak. Silakan hubungi panitia atau muat ulang halaman.');
+        }
+        if (res.status >= 500) {
+          throw new Error('Server sedang sibuk. Silakan coba beberapa saat lagi.');
+        }
+        throw new Error('Koneksi ke server gagal. Silakan coba lagi.');
+      }
+
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error('Respons server tidak dapat diproses. Silakan coba beberapa saat lagi.');
+      }
+
+      if (!data.ok) {
+        const msg = String(data.error || 'Terjadi gangguan saat memproses permintaan.');
+        if (msg.indexOf('SESSION_INVALID') !== -1) {
+          clearTeamsCache();
+          clearRubrikCache();
+          clearSession();
+          toast('Sesi berakhir, silakan login ulang.', 'error');
+          setTimeout(() => window.location.replace('index.html'), 900);
+        }
+        throw new Error(msg.replace('SESSION_INVALID:', '').trim());
+      }
+      return data;
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Koneksi terlalu lama. Periksa jaringan lalu coba lagi.');
+      }
+      if (err && /Failed to fetch|NetworkError|Load failed/i.test(String(err.message || ''))) {
+        throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function request(action, data = {}, options = {}) {
+    const auth = getSession();
+    const payload = Object.assign({ action }, data);
+    if (!options.public && auth && auth.token) {
+      payload.token = auth.token;
+    }
+
+    const retries = options.retry ? 1 : 0;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await rawFetch_(payload, options.timeoutMs);
+      } catch (err) {
+        lastErr = err;
+        const msg = String((err && err.message) || '');
+        const nonRetryable = /Password|ditolak|sesi|tidak valid|terkunci|rubrik|sudah tercatat|harus lebih dari|terlalu lama/i.test(msg);
+        if (attempt >= retries || nonRetryable) throw err;
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+    throw lastErr;
+  }
+
+  /* ============================================================
+   * ENDPOINT WRAPPERS
+   * ============================================================ */
+  function ping() {
+    return request('ping', {}, { public: true, retry: true, timeoutMs: 12000 });
+  }
+
+  async function login(role, password) {
+    const res = await request('login', { role, password }, { public: true });
+    clearTeamsCache();
+    clearRubrikCache();
+    setSession(res.token, res.session);
+    return res.session;
+  }
+
+  function verifySession() {
+    return request('verifySession', {}, { retry: true });
+  }
+
+  async function getRubrik(tingkat, force = false) {
+    if (!force) {
+      const cached = readRubrikCache_(tingkat);
+      if (cached) return { ok: true, rubrik: cached, fromCache: true };
+    }
+    const res = await request('getRubrik', { tingkat, force }, { retry: true });
+    writeRubrikCache_(tingkat, res.rubrik);
+    return res;
+  }
+
+  async function getTeams(tingkat, force = false) {
+    if (!force) {
+      const cached = readTeamsCache_(tingkat);
+      if (cached) {
+        return {
+          ok: true,
+          tingkat: cached.tingkat,
+          parity: cached.parity,
+          teams: cached.teams,
+          fromCache: true
+        };
+      }
+    }
+    const auth = getSession();
+    const params = { tingkat, force };
+    if (auth && auth.session && auth.session.roleKey === 'timer') {
+      params.parity = 'all';
+    }
+    const res = await request('getTeams', params, { retry: true });
+    writeTeamsCache_(tingkat, res);
+    return res;
+  }
+
+  function getTeamDetail(tingkat, no) {
+    return request('getTeamDetail', { tingkat, no }, { retry: true });
+  }
+
+  async function saveNilai(payload) {
+    const res = await request('saveNilai', payload, { timeoutMs: 30000 });
+    if (payload && payload.tingkat) {
+      if (payload.no != null && res.totals) {
+        patchCachedTeam(payload.tingkat, payload.no, {
+          sudahNilai: Number(res.totals.totalNilai) > 0,
+          totalNilai: Number(res.totals.totalNilai) || 0,
+          waktu: (res.waktu && res.waktu.display) ? res.waktu.display : undefined,
+          waktuDetik: (res.waktu && res.waktu.totalDetik != null) ? res.waktu.totalDetik : undefined,
+          hasTimer: (res.waktu && res.waktu.totalDetik != null) ? res.waktu.totalDetik > 0 : undefined,
+          statusWaktu: (res.waktu && res.waktu.status) ? res.waktu.status : undefined,
+          penaltiWaktu: (res.waktu && res.waktu.penalti != null) ? res.waktu.penalti : undefined
+        });
+      }
+      clearTeamsCache(payload.tingkat);
+    }
+    return res;
+  }
+
+  async function saveTimer(payload) {
+    const res = await request('saveTimer', payload, { timeoutMs: 25000 });
+    if (payload && payload.tingkat && payload.no != null && res.waktu) {
+      patchCachedTeam(payload.tingkat, payload.no, {
+        waktu: res.waktu.display,
+        waktuDetik: res.waktu.totalDetik,
+        hasTimer: res.waktu.totalDetik > 0,
+        statusWaktu: res.waktu.status,
+        penaltiWaktu: res.waktu.penalti
+      });
+    }
+    return res;
+  }
+
+  function triggerPdfDownload_(base64, filename, mimeType) {
+    const clean = String(base64 || '').replace(/\s+/g, '');
+    if (!clean) {
+      throw new Error('File PDF gagal disiapkan. Silakan coba lagi.');
+    }
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mimeType || 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'REKAP_NILAI.pdf';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 2000);
+  }
+
+  async function exportPdf(tingkat, no, autoDownload = true) {
+    const res = await request('exportPdf', { tingkat, no }, { timeoutMs: PDF_TIMEOUT_MS });
+    if (!res || !res.base64) {
+      throw new Error('File PDF gagal disiapkan. Silakan coba lagi.');
+    }
+    if (autoDownload) {
+      triggerPdfDownload_(res.base64, res.filename, res.mimeType);
+    }
+    return {
+      ok: true,
+      filename: res.filename,
+      mimeType: res.mimeType || 'application/pdf'
+    };
+  }
+
+  async function clearCache() {
+    clearTeamsCache();
+    clearRubrikCache();
+    return request('clearCache', {});
+  }
+
+  /* ============================================================
+   * DRAFT AUTOSAVE (LOCALSTORAGE)
+   * ============================================================ */
+  function draftKey_(tingkat, no) {
+    return CFG.DRAFT_PREFIX + tingkat + '_' + no;
+  }
+
+  function saveDraft(tingkat, no, data) {
+    try {
+      localStorage.setItem(draftKey_(tingkat, no), JSON.stringify({ savedAt: Date.now(), data }));
+    } catch (e) {}
+  }
+
+  function loadDraft(tingkat, no) {
+    try {
+      const raw = localStorage.getItem(draftKey_(tingkat, no));
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function clearDraft(tingkat, no) {
+    try {
+      localStorage.removeItem(draftKey_(tingkat, no));
+    } catch (e) {}
+  }
+
+  /* ============================================================
+   * FORMAT & UI HELPERS
+   * ============================================================ */
+  function esc(str) {
+    return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -247,86 +426,62 @@
       .replace(/'/g, '&#39;');
   }
 
-  function formatDateTimeId(isoStr) {
-    try {
-      const d = new Date(isoStr);
-      if (Number.isNaN(d.getTime())) return '';
-      return d.toLocaleString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    } catch (_) {
-      return '';
-    }
+  function formatAngka(num) {
+    const n = Number(num) || 0;
+    return n.toLocaleString('id-ID');
   }
 
-  function applyBrandLogo(imgEl, fallbackEl) {
-    const cfg = getConfig();
-    const path = cfg.EVENT && cfg.EVENT.logoPath ? cfg.EVENT.logoPath : '';
-    if (!imgEl || !fallbackEl) return;
-
-    if (!path) {
-      imgEl.classList.add('hidden');
-      fallbackEl.classList.remove('hidden');
-      return;
-    }
-
-    imgEl.onload = function () {
-      imgEl.classList.remove('hidden');
-      fallbackEl.classList.add('hidden');
-    };
-    imgEl.onerror = function () {
-      imgEl.classList.add('hidden');
-      fallbackEl.classList.remove('hidden');
-    };
-    imgEl.src = path;
+  function formatMMSS(totalDetik) {
+    const s = Math.max(0, Math.floor(Number(totalDetik) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ':' + (r < 10 ? '0' + r : r);
   }
 
-  /* Ekspor ke window.API & window.UI */
-  global.API = {
-    isConfigured: isConfigured,
-    get: requestGet,
-    post: requestPost,
+  function toast(message, type = 'info', durationMs = 3000) {
+    let wrap = document.getElementById('toast-container');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'toast-container';
+      wrap.className = 'toast-container';
+      document.body.appendChild(wrap);
+    }
+    const el = document.createElement('div');
+    el.className = 'toast toast-' + type;
+    el.textContent = message;
+    wrap.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 250);
+    }, durationMs);
+  }
 
-    ping: function () {
-      return requestGet('ping');
-    },
-    getMeta: function () {
-      return requestGet('getMeta');
-    },
-    login: function (role, password) {
-      return requestPost('login', { role: role, password: password });
-    },
-    getTeams: function (level, parity) {
-      return requestGet('getTeams', { level: level, parity: parity });
-    },
-    getTeamData: function (level, no) {
-      return requestGet('getTeamData', { level: level, no: no });
-    },
-    saveTimer: function (level, no, seconds) {
-      return requestPost('saveTimer', { level: level, no: Number(no), seconds: Math.max(0, Math.floor(Number(seconds) || 0)) });
-    },
-    saveScores: function (payload) {
-      return requestPost('saveScores', payload);
-    },
-
-    getRolePreset: getRolePreset,
-    saveSession: saveSession,
-    getSession: getSession,
-    clearSession: clearSession,
-    requireSession: requireSession,
-    logout: logout,
-    saveLastRole: saveLastRole,
-    getLastRole: getLastRole
+  window.API = {
+    getSession,
+    setSession,
+    clearSession,
+    requireRole,
+    logout,
+    request,
+    ping,
+    login,
+    verifySession,
+    getRubrik,
+    getTeams,
+    patchCachedTeam,
+    clearTeamsCache,
+    getTeamDetail,
+    saveNilai,
+    saveTimer,
+    exportPdf,
+    clearCache,
+    saveDraft,
+    loadDraft,
+    clearDraft,
+    esc,
+    formatAngka,
+    formatMMSS,
+    toast
   };
-
-  global.UI = {
-    showToast: showToast,
-    escapeHtml: escapeHtml,
-    formatDateTimeId: formatDateTimeId,
-    applyBrandLogo: applyBrandLogo
-  };
-})(window);
+})();
