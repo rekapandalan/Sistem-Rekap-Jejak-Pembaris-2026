@@ -341,6 +341,16 @@
     return res;
   }
 
+  async function unlockNilai(tingkat, no) {
+    return request('unlockNilai', { tingkat, no }, { timeoutMs: 15000 });
+  }
+
+  async function deleteNilaiJuri(tingkat, no, juri = 'all') {
+    const res = await request('deleteNilaiJuri', { tingkat, no, juri }, { timeoutMs: 25000 });
+    clearTeamsCache(tingkat);
+    return res;
+  }
+
   function triggerPdfDownload_(base64, filename, mimeType) {
     const clean = String(base64 || '').replace(/\s+/g, '');
     if (!clean) {
@@ -474,6 +484,8 @@
     getTeamDetail,
     saveNilai,
     saveTimer,
+    unlockNilai,
+    deleteNilaiJuri,
     exportPdf,
     clearCache,
     saveDraft,
