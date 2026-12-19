@@ -1448,6 +1448,11 @@ body.rekap-body .btn:hover:not(:disabled) {
   border-color: #4a5a78;
 }
 
+body.rekap-body .btn:focus-visible {
+  outline: 2px solid var(--rk-accent-hover);
+  outline-offset: 2px;
+}
+
 body.rekap-body .btn-primary {
   background: var(--rk-accent);
   border-color: var(--rk-accent);
@@ -1481,6 +1486,17 @@ body.rekap-body .btn-danger:hover:not(:disabled) {
   border-color: #b91c1c;
 }
 
+body.rekap-body .btn-warning {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #111827;
+}
+
+body.rekap-body .btn-warning:hover:not(:disabled) {
+  background: #fbbf24;
+  border-color: #fbbf24;
+}
+
 body.rekap-body .btn-reset-tab {
   background: transparent;
   border-color: var(--rk-border-strong);
@@ -1491,6 +1507,10 @@ body.rekap-body .btn-reset-tab:hover:not(:disabled) {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.52);
   color: #fecaca;
+}
+
+body.rekap-body .btn-reset-tab:disabled {
+  opacity: 0.42;
 }
 
 body.rekap-body .badge-neutral {
@@ -1774,6 +1794,11 @@ body.rekap-body .modal-body {
   transform: translateY(1px);
 }
 
+.waktu-save-btn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
 /* Kanan Header: Baris Tingkat/Parity/Keluar + Baris Dropdown/Refresh/Back/Next */
 .rekap-header-right {
   display: flex;
@@ -1826,6 +1851,11 @@ body.rekap-body .modal-body {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
 }
 
+.level-btn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
 .rekap-parity-pill {
   display: inline-flex;
   align-items: center;
@@ -1859,6 +1889,11 @@ body.rekap-body .modal-body {
   border-color: rgba(255, 255, 255, 0.4);
 }
 
+.header-pill-btn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
 .team-select {
   flex: 1;
   min-width: 190px;
@@ -1869,8 +1904,14 @@ body.rekap-body .modal-body {
   border: 1.5px solid rgba(255, 255, 255, 0.35);
   background: #f8fafc;
   color: #0f172a;
+  color-scheme: light;
   font-size: 13px;
   font-weight: 700;
+}
+
+.team-select option {
+  background: #ffffff;
+  color: #0f172a;
 }
 
 .team-select:focus {
@@ -1901,6 +1942,11 @@ body.rekap-body .modal-body {
   transform: rotate(-45deg);
 }
 
+.header-icon-btn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
 .team-nav-btn {
   height: 38px;
   padding: 0 14px;
@@ -1914,6 +1960,11 @@ body.rekap-body .modal-body {
   white-space: nowrap;
   flex-shrink: 0;
   transition: background 0.14s ease, filter 0.14s ease, transform 0.08s ease;
+}
+
+.team-nav-btn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
 }
 
 .team-nav-back {
@@ -1976,6 +2027,11 @@ body.rekap-body .modal-body {
   color: #ffffff;
 }
 
+.sheet-tab:focus-visible {
+  outline: 2px solid var(--rk-accent-hover);
+  outline-offset: -2px;
+}
+
 .sheet-tab.active {
   background: var(--rk-surface);
   color: #ffffff;
@@ -2022,6 +2078,75 @@ body.rekap-body .modal-body {
   max-width: 1600px;
   margin: 0 auto;
   padding: 12px 14px 42px;
+}
+
+/* Banner Status Kunci / Aksi Edit (Tampil di semua tab saat tim siap) */
+.lock-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--rk-surface);
+  border: 1px solid var(--rk-border-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.lock-action-bar:has(.is-locked) {
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.34) 0%, var(--rk-surface) 62%);
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.lock-action-bar:has(.is-unlocked) {
+  background: linear-gradient(90deg, rgba(20, 83, 45, 0.32) 0%, var(--rk-surface) 62%);
+  border-color: rgba(74, 222, 128, 0.38);
+}
+
+body.rekap-body .lock-status-pill {
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+body.rekap-body .lock-status-pill.is-locked {
+  background: rgba(127, 29, 29, 0.72);
+  border: 1px solid rgba(248, 113, 113, 0.52);
+  color: #fecaca;
+}
+
+body.rekap-body .lock-status-pill.is-unlocked {
+  background: rgba(20, 83, 45, 0.72);
+  border: 1px solid rgba(74, 222, 128, 0.48);
+  color: #bbf7d0;
+}
+
+.lock-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.rekap-body .btn-unlock {
+  background: #f59e0b;
+  border-color: #fbbf24;
+  color: #111827;
+  font-weight: 800;
+}
+
+body.rekap-body .btn-unlock:hover:not(:disabled) {
+  background: #fbbf24;
+  border-color: #fcd34d;
+  color: #0f172a;
+}
+
+body.rekap-body .btn-delete-nilai {
+  font-weight: 700;
 }
 
 .panel-card {
@@ -2132,41 +2257,36 @@ body.rekap-body .modal-body {
   min-width: 230px;
 }
 
-/* Jarak kosong 10px antar kategori pada Sticky Header */
-.matrix-table thead th.th-tier-0,
-.matrix-table thead th:nth-child(3) {
+/* Jarak kosong 10px antar kategori pada Sticky Header (berbasis class tier) */
+.matrix-table thead th.th-tier-0 {
   background: var(--rk-th-0-bg);
   color: var(--rk-th-0-tx);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 7%;
 }
 
-.matrix-table thead th.th-tier-k,
-.matrix-table thead th:nth-child(4) {
+.matrix-table thead th.th-tier-k {
   background: var(--rk-th-k-bg);
   color: var(--rk-th-k-tx);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 13%;
 }
 
-.matrix-table thead th.th-tier-c,
-.matrix-table thead th:nth-child(5) {
+.matrix-table thead th.th-tier-c {
   background: var(--rk-th-c-bg);
   color: var(--rk-th-c-tx);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 19%;
 }
 
-.matrix-table thead th.th-tier-b,
-.matrix-table thead th:nth-child(6) {
+.matrix-table thead th.th-tier-b {
   background: var(--rk-th-b-bg);
   color: var(--rk-th-b-tx);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 19%;
 }
 
-.matrix-table thead th.th-tier-sb,
-.matrix-table thead th:nth-child(7) {
+.matrix-table thead th.th-tier-sb {
   background: var(--rk-th-sb-bg);
   color: var(--rk-th-sb-tx);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
@@ -2193,6 +2313,10 @@ body.rekap-body .modal-body {
   border-right: none;
   vertical-align: middle;
   transition: background 0.12s ease;
+}
+
+.matrix-table tbody tr.score-row:last-child td {
+  border-bottom: none;
 }
 
 .cell-no {
@@ -2254,43 +2378,38 @@ body.rekap-body .modal-body {
   box-shadow: inset 4px 0 0 var(--rk-accent);
 }
 
-/* Kolom Kategori dengan Jarak Kosong 10px (tanpa width: 1% agar proporsional) */
+/* Kolom Kategori dengan Jarak Kosong 10px (berbasis class tier) */
 .cell-tier {
   text-align: center;
   white-space: nowrap;
   padding: 10px 10px !important;
 }
 
-.matrix-table tbody tr.score-row td.cell-tier-0,
-.matrix-table tbody tr.score-row td:nth-child(3) {
+.matrix-table tbody tr.score-row td.cell-tier-0 {
   background: var(--rk-col-0-bg);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 7%;
 }
 
-.matrix-table tbody tr.score-row td.cell-tier-k,
-.matrix-table tbody tr.score-row td:nth-child(4) {
+.matrix-table tbody tr.score-row td.cell-tier-k {
   background: var(--rk-col-k-bg);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 13%;
 }
 
-.matrix-table tbody tr.score-row td.cell-tier-c,
-.matrix-table tbody tr.score-row td:nth-child(5) {
+.matrix-table tbody tr.score-row td.cell-tier-c {
   background: var(--rk-col-c-bg);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 19%;
 }
 
-.matrix-table tbody tr.score-row td.cell-tier-b,
-.matrix-table tbody tr.score-row td:nth-child(6) {
+.matrix-table tbody tr.score-row td.cell-tier-b {
   background: var(--rk-col-b-bg);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 19%;
 }
 
-.matrix-table tbody tr.score-row td.cell-tier-sb,
-.matrix-table tbody tr.score-row td:nth-child(7) {
+.matrix-table tbody tr.score-row td.cell-tier-sb {
   background: var(--rk-col-sb-bg);
   border-left: var(--rk-tier-gap) solid var(--rk-bg);
   width: 7%;
@@ -2318,6 +2437,7 @@ body.rekap-body .modal-body {
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
   text-shadow: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
 }
 
@@ -2463,12 +2583,18 @@ body.rekap-body .modal-body {
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .penalty-qbtn:hover:not(:disabled) {
   border-color: #64748b;
   color: #ffffff;
+}
+
+.penalty-qbtn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
 }
 
 .penalty-qbtn.active {
@@ -2493,7 +2619,7 @@ body.rekap-body .modal-body {
 .penalty-manual-input {
   width: 64px;
   height: 35px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1.5px solid var(--rk-border-strong);
   background: #0f141e;
@@ -2502,6 +2628,13 @@ body.rekap-body .modal-body {
   font-size: 13.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.penalty-manual-input::-webkit-outer-spin-button,
+.penalty-manual-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .penalty-manual-input:focus {
@@ -2769,12 +2902,13 @@ body.rekap-body .modal-body {
   }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   /* Di layar laptop kecil/tablet agar bisa scroll horizontal & thead tetap nempel di container */
   .matrix-wrap {
     overflow-x: auto;
     overflow-y: auto;
     max-height: 82dvh;
+    overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
   }
 }
@@ -2849,6 +2983,13 @@ body.rekap-body .modal-body {
     padding: 12px;
   }
 
+  .rekap-school-name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
   .waktu-box {
     width: 100%;
     min-width: 0;
@@ -2857,6 +2998,11 @@ body.rekap-body .modal-body {
     justify-content: space-between;
     flex-wrap: wrap;
     padding: 8px 12px;
+  }
+
+  .waktu-box-controls {
+    flex: 1 1 auto;
+    justify-content: flex-end;
   }
 
   .rekap-header-right {
@@ -2902,6 +3048,25 @@ body.rekap-body .modal-body {
 
   .rekap-main {
     padding: 10px 8px 32px;
+  }
+
+  .lock-action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  body.rekap-body .lock-status-pill {
+    justify-content: center;
+  }
+
+  .lock-action-buttons {
+    width: 100%;
+  }
+
+  .lock-action-buttons .btn {
+    flex: 1;
   }
 
   .cell-aba {
@@ -2950,6 +3115,10 @@ body.rekap-body .modal-body {
 
   .rekap-school-name {
     font-size: 17px;
+  }
+
+  .waktu-input {
+    width: 88px;
   }
 
   .score-btn {
