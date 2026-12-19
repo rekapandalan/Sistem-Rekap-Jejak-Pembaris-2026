@@ -1,19 +1,30 @@
 /**
  * Logika Halaman Rekap — LOBB JEJAK PEMBARIS 2026
  * 4 Tab Spreadsheet: J1 | J2 | Pengurangan Poin | Rekap Nilai
- * Fitur: Kunci Nilai Otomatis, Buka Kunci / Edit, Hapus Nilai
+ * Fitur: Kunci Nilai Otomatis, Buka Kunci / Edit, Hapus Nilai, Reset Per Tab
  */
 (function () {
-  const CFG = window.APP_CONFIG;
+  const CFG = window.APP_CONFIG || {};
   const API = window.API;
 
   const auth = API.requireRole(['rekap_ganjil', 'rekap_genap']);
   if (!auth) return;
 
   const parity = auth.session.parity === 'ganjil' ? 'ganjil' : 'genap';
-  const MAX_DETIK = Number(CFG.MAX_WAKTU_DETIK) || 360;
-  const PENALTI_PER_DETIK = Number(CFG.PENALTI_PER_DETIK) || -5;
-  const TIER_ORDER = Array.isArray(CFG.TIER_ORDER) ? CFG.TIER_ORDER : ['0', 'K', 'C', 'B', 'SB'];
+  const rawMaxDetik = Number(CFG.MAX_WAKTU_DETIK);
+  const MAX_DETIK = (!isNaN(rawMaxDetik) && rawMaxDetik > 0) ? rawMaxDetik : 360;
+  const rawPenalti = Number(CFG.PENALTI_PER_DETIK);
+  const PENALTI_PER_DETIK = (!isNaN(rawPenalti) && rawPenalti !== 0) ? -Math.abs(rawPenalti) : -5;
+  const TIER_ORDER = Array.isArray(CFG.TIER_ORDER) && CFG.TIER_ORDER.length > 0
+    ? CFG.TIER_ORDER
+    : ['0', 'K', 'C', 'B', 'SB'];
+  const TIER_HEADER_LABELS = {
+    '0': '0',
+    K: 'K (KURANG)',
+    C: 'C (CUKUP)',
+    B: 'B (BAIK)',
+    SB: 'SB'
+  };
   const PENGURANGAN_RULES = Array.isArray(CFG.PENGURANGAN_RULES) ? CFG.PENGURANGAN_RULES : [];
   const ROW_TIER_CLASSES = TIER_ORDER.map((t) => 'row-tier-' + String(t).toLowerCase());
 
@@ -26,6 +37,7 @@
   const draftBadge = document.getElementById('draftBadge');
 
   const waktuBox = document.getElementById('waktuBox');
+  const waktuBoxLabel = document.getElementById('waktuBoxLabel');
   const waktuInput = document.getElementById('waktuInput');
   const saveWaktuBtn = document.getElementById('saveWaktuBtn');
 
@@ -47,9 +59,10 @@
   const tabMinusCount = document.getElementById('tabMinusCount');
   const tabRekapTotal = document.getElementById('tabRekapTotal');
 
-  // Panels
+  // Panels & Status Kunci
   const loadingPanel = document.getElementById('loadingPanel');
   const emptyPanel = document.getElementById('emptyPanel');
+  const lockActionBar = document.getElementById('lockActionBar');
   const panelJ1 = document.getElementById('panelJ1');
   const panelJ2 = document.getElementById('panelJ2');
   const panelMinus = document.getElementById('panelMinus');
@@ -71,6 +84,7 @@
   const j2SubtotalText = document.getElementById('j2SubtotalText');
 
   // Pengurangan
+  const resetMinusBtn = document.getElementById('resetMinusBtn');
   const penaltyListContainer = document.getElementById('penaltyListContainer');
   const penaltyTotalDisplay = document.getElementById('penaltyTotalDisplay');
 
@@ -114,14 +128,19 @@
   let isSavingWaktu = false;
   let isExportingPdf = false;
   let isLoadingDetail = false;
+  let isLockActionBusy = false;
   let isLocked = false;
   let draftTimer = null;
+  let lastLockBarKey = '';
 
   let teamsReqSeq = 0;
   let detailReqSeq = 0;
 
   if (roleParityBadge) {
     roleParityBadge.textContent = auth.session.roleLabel || ('REKAP ' + parity.toUpperCase());
+  }
+  if (waktuBoxLabel) {
+    waktuBoxLabel.textContent = 'WAKTU TAMPIL (MAX ' + formatTimeMMSS(MAX_DETIK) + ')';
   }
 
   /* ============================================================
@@ -134,6 +153,10 @@
 
   function hasValue(val) {
     return val !== '' && val !== null && val !== undefined && !isNaN(Number(val));
+  }
+
+  function isActionBusy() {
+    return isSaving || isSavingWaktu || isLockActionBusy || isExportingPdf;
   }
 
   function normalizeScore(val) {
@@ -157,21 +180,74 @@
 
   function parseWaktuText(rawText) {
     const clean = String(rawText == null ? '' : rawText).trim();
-    const match = clean.match(/^(\d{1,2}):([0-5]\d)$/);
-    if (!match) {
-      return { valid: false, message: 'Format waktu harus M:SS atau MM:SS (contoh: 4:23, detik 00–59).' };
+    if (!clean) {
+      return { valid: false, message: 'Format waktu harus M:SS atau MM:SS (contoh: 4:23 atau ketik 423).' };
     }
-    const menit = parseInt(match[1], 10);
-    const detik = parseInt(match[2], 10);
+
+    let menit = NaN;
+    let detik = NaN;
+
+    const sepMatch = clean.match(/^(\d{1,2})[:.](\d{2})$/);
+    if (sepMatch) {
+      menit = parseInt(sepMatch[1], 10);
+      detik = parseInt(sepMatch[2], 10);
+    } else {
+      const digitsMatch = clean.match(/^(\d{3,4})$/);
+      if (digitsMatch) {
+        const d = digitsMatch[1];
+        menit = parseInt(d.slice(0, -2), 10);
+        detik = parseInt(d.slice(-2), 10);
+      }
+    }
+
+    if (isNaN(menit) || isNaN(detik)) {
+      return { valid: false, message: 'Format waktu harus M:SS atau MM:SS (contoh: 4:23 atau ketik 423).' };
+    }
+    if (detik > 59) {
+      return { valid: false, message: 'Detik harus antara 00 sampai 59.' };
+    }
     if (menit > 59) {
       return { valid: false, message: 'Menit harus antara 0 sampai 59.' };
     }
+
     return {
       valid: true,
       menit: menit,
       detik: detik,
       totalDetik: (menit * 60) + detik
     };
+  }
+
+  function hasUnsavedWaktuChange() {
+    if (!teamDetail || !teamDetail.waktu || !waktuInput) return false;
+    const raw = String(waktuInput.value || '').trim();
+    const savedTotal = Number(teamDetail.waktu.totalDetik) || 0;
+    const parsed = parseWaktuText(raw);
+    if (!parsed.valid) return raw !== formatTimeMMSS(savedTotal);
+    return parsed.totalDetik !== savedTotal;
+  }
+
+  function confirmLeaveIfDirty(promptText) {
+    if (isActionBusy()) {
+      API.toast('Mohon tunggu, proses sebelumnya belum selesai.', 'warn', 2400);
+      return false;
+    }
+    if (isDirty) {
+      return window.confirm(promptText);
+    }
+    if (hasUnsavedWaktuChange()) {
+      return window.confirm('Perubahan waktu tampil belum disimpan. Tetap lanjutkan?');
+    }
+    return true;
+  }
+
+  function getRuleMeta(no) {
+    return PENGURANGAN_RULES.find((r) => Number(r.no) === Number(no)) || null;
+  }
+
+  function isPenaltyReadOnly(pItem, rule) {
+    const meta = rule || getRuleMeta(pItem.no);
+    return Boolean(pItem.isWaktuOtomatis || pItem.isFormula || (meta && meta.type === 'auto_timer'));
   }
 
   function captureSnapshot(detail) {
@@ -209,7 +285,8 @@
     (serverSnapshot.pengurangan || []).forEach((it) => { snapMap[Number(it.no)] = it; });
     return (teamDetail.pengurangan || []).some((it) => {
       const rule = getRuleMeta(it.no);
-      if (it.isWaktuOtomatis || it.isFormula || (rule && rule.type === 'auto_timer')) return false;
+      const isDqRule = Boolean(it.isDiskualifikasi || (rule && rule.type === 'dq'));
+      if (!isDqRule && isPenaltyReadOnly(it, rule)) return false;
       const snap = snapMap[Number(it.no)];
       return normalizePenalty(it.poin) !== normalizePenalty(snap ? snap.poin : '');
     });
@@ -254,45 +331,62 @@
   }
 
   function updateResetButtonsUI() {
-    const busy = isLocked || isSaving || isLoadingDetail || !teamDetail || !serverSnapshot;
+    const busy = isLocked || isSaving || isLockActionBusy || isLoadingDetail || !teamDetail || !serverSnapshot;
     if (resetJ1Btn) resetJ1Btn.disabled = busy || !hasTabChanges('j1');
     if (resetJ2Btn) resetJ2Btn.disabled = busy || !hasTabChanges('j2');
+    if (resetMinusBtn) resetMinusBtn.disabled = busy || !hasPenaltyChanges();
   }
 
-  function applyLockUI() {
+  function syncDisabledStates() {
+    const lockDisabled = isLocked || isSaving || isLockActionBusy || isLoadingDetail || !teamDetail;
     document.querySelectorAll('.score-btn, .penalty-qbtn, .penalty-manual-input, [data-action="save-all"]')
       .forEach((el) => {
-        el.disabled = isLocked || isSaving || isLoadingDetail;
+        el.disabled = lockDisabled;
       });
-
     updateResetButtonsUI();
+  }
 
-    let lockBar = document.getElementById('lockActionBar');
-    if (!lockBar && grandTotalCard && grandTotalCard.parentNode) {
-      lockBar = document.createElement('div');
-      lockBar.id = 'lockActionBar';
-      lockBar.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;';
-      grandTotalCard.parentNode.insertBefore(lockBar, grandTotalCard);
-    }
-    if (lockBar) {
-      if (!teamDetail) {
-        lockBar.innerHTML = '';
-      } else if (isLocked) {
-        lockBar.innerHTML =
-          '<span style="background:#7f1d1d;color:#fecaca;padding:6px 12px;border-radius:8px;font-weight:700;font-size:13px;">🔒 Nilai Terkunci</span>' +
-          '<button type="button" id="unlockBtn" style="background:#f59e0b;color:#111827;border:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;">🔓 Buka Kunci / Edit</button>' +
-          '<button type="button" id="deleteNilaiBtn" style="background:#dc2626;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;">🗑 Hapus Nilai</button>';
-      } else {
-        lockBar.innerHTML =
-          '<span style="background:#14532d;color:#bbf7d0;padding:6px 12px;border-radius:8px;font-weight:700;font-size:13px;">✏️ Mode Edit Terbuka</span>' +
-          '<button type="button" id="deleteNilaiBtn" style="background:#dc2626;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;">🗑 Hapus Nilai</button>';
+  function renderLockBar(force = false) {
+    if (!lockActionBar) return;
+    if (!teamDetail) {
+      if (lastLockBarKey !== 'empty' || force) {
+        lockActionBar.innerHTML = '';
+        lastLockBarKey = 'empty';
       }
+      return;
     }
+
+    const busy = isSaving || isLoadingDetail || isLockActionBusy;
+    const key = [teamDetail.no, isLocked ? 'locked' : 'unlocked', busy ? 'busy' : 'idle'].join('|');
+    if (!force && key === lastLockBarKey) return;
+    lastLockBarKey = key;
+
+    const disabledAttr = busy ? ' disabled' : '';
+    if (isLocked) {
+      lockActionBar.innerHTML =
+        '<span class="lock-status-pill badge badge-danger is-locked">🔒 Nilai Terkunci</span>' +
+        '<div class="lock-action-buttons">' +
+          '<button type="button" id="unlockBtn" class="btn btn-sm btn-unlock"' + disabledAttr + '>🔓 Buka Kunci / Edit</button>' +
+          '<button type="button" id="deleteNilaiBtn" class="btn btn-sm btn-danger btn-delete-nilai"' + disabledAttr + '>🗑 Hapus Nilai</button>' +
+        '</div>';
+    } else {
+      lockActionBar.innerHTML =
+        '<span class="lock-status-pill badge badge-ok is-unlocked">✏️ Mode Edit Terbuka</span>' +
+        '<div class="lock-action-buttons">' +
+          '<button type="button" id="deleteNilaiBtn" class="btn btn-sm btn-danger btn-delete-nilai"' + disabledAttr + '>🗑 Hapus Nilai</button>' +
+        '</div>';
+    }
+  }
+
+  function applyLockUI(forceBar = false) {
+    syncDisabledStates();
+    renderLockBar(forceBar);
   }
 
   function showMainPanel(mode) {
     loadingPanel.classList.toggle('hidden', mode !== 'loading');
     emptyPanel.classList.toggle('hidden', mode !== 'empty');
+    if (lockActionBar) lockActionBar.classList.toggle('hidden', mode !== 'ready');
     panelJ1.classList.toggle('hidden', mode !== 'ready' || currentTab !== 'j1');
     panelJ2.classList.toggle('hidden', mode !== 'ready' || currentTab !== 'j2');
     panelMinus.classList.toggle('hidden', mode !== 'ready' || currentTab !== 'minus');
@@ -312,7 +406,7 @@
   }
 
   function saveDraftNow() {
-    if (!teamDetail) return;
+    if (!teamDetail || isLocked || isSaving) return;
     API.saveDraft(currentLevel, teamDetail.no, {
       pbb: teamDetail.pbb.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
       danton: teamDetail.danton.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
@@ -324,7 +418,7 @@
     isDirty = Boolean(flag);
     if (draftBadge) draftBadge.classList.toggle('hidden', !isDirty);
     clearTimeout(draftTimer);
-    if (isDirty && scheduleDraft && teamDetail) {
+    if (isDirty && scheduleDraft && teamDetail && !isLocked && !isSaving) {
       draftTimer = setTimeout(saveDraftNow, 300);
     }
     updateResetButtonsUI();
@@ -346,8 +440,9 @@
   }
 
   function setWaktuControlsEnabled(enabled) {
-    if (waktuInput) waktuInput.disabled = !enabled;
-    if (saveWaktuBtn) saveWaktuBtn.disabled = !enabled;
+    const canEdit = Boolean(enabled && teamDetail && !isLoadingDetail && !isSavingWaktu);
+    if (waktuInput) waktuInput.disabled = !canEdit;
+    if (saveWaktuBtn) saveWaktuBtn.disabled = !canEdit;
   }
 
   function applyWaktuBoxState(totalDetik) {
@@ -369,11 +464,7 @@
     const total = Number(teamDetail.waktu.totalDetik) || 0;
     if (waktuInput) waktuInput.value = formatTimeMMSS(total);
     applyWaktuBoxState(total);
-    setWaktuControlsEnabled(!isLoadingDetail && !isSavingWaktu);
-  }
-
-  function getRuleMeta(no) {
-    return PENGURANGAN_RULES.find((r) => Number(r.no) === Number(no)) || null;
+    setWaktuControlsEnabled(true);
   }
 
   function getRubrikItem(section, no) {
@@ -390,9 +481,12 @@
       : ['K', 'K', 'C', 'C', 'C', 'B', 'B', 'B', 'SB'];
 
     rubrikItem.scores.forEach((score, idx) => {
+      const numScore = Number(score);
+      if (isNaN(numScore)) return;
       const lbl = String(tierLabels[idx] || 'B').toUpperCase();
-      if (groups[lbl]) groups[lbl].push(Number(score));
-      else groups.B.push(Number(score));
+      if (lbl === '0' && groups['0'].includes(numScore)) return;
+      if (groups[lbl]) groups[lbl].push(numScore);
+      else groups.B.push(numScore);
     });
     return groups;
   }
@@ -500,7 +594,7 @@
     updateWaktuHeaderUI();
     updateSavedStatusUI();
     updateHeaderTeamUI(null, 'Memuat tim...');
-    applyLockUI();
+    applyLockUI(true);
 
     teamSelect.innerHTML = '<option value="">Memuat daftar tim...</option>';
     teamSelect.disabled = true;
@@ -523,9 +617,9 @@
         return;
       }
 
-      const targetNo = (keepNo && teams.some((t) => Number(t.no) === Number(keepNo)))
-        ? Number(keepNo)
-        : Number(teams[0].no);
+      const hasKeep = keepNo !== null && keepNo !== undefined && keepNo !== '' &&
+        teams.some((t) => Number(t.no) === Number(keepNo));
+      const targetNo = hasKeep ? Number(keepNo) : Number(teams[0].no);
       teamSelect.value = String(targetNo);
       updateNavButtons();
       await loadTeamDetail(level, targetNo);
@@ -539,7 +633,7 @@
       updateHeaderTeamUI(null, 'Gagal memuat tim');
       updateWaktuHeaderUI();
       updateSavedStatusUI();
-      applyLockUI();
+      applyLockUI(true);
       showMainPanel('empty');
       API.toast((err && err.message) || 'Gagal memuat daftar tim.', 'error', 3600);
     }
@@ -555,7 +649,7 @@
       teamSelect.appendChild(opt);
     });
     teamSelect.disabled = teams.length === 0;
-    if (selectedNo != null) {
+    if (selectedNo !== null && selectedNo !== undefined && selectedNo !== '') {
       teamSelect.value = String(selectedNo);
     }
   }
@@ -586,8 +680,11 @@
       isLocked = Boolean(res.isLocked);
       serverSnapshot = captureSnapshot(res);
 
+      let draftRestored = false;
       const draft = API.loadDraft(level, no);
-      if (!isLocked && draft && draft.data) {
+      if (isLocked && draft) {
+        API.clearDraft(level, no);
+      } else if (!isLocked && draft && draft.data) {
         const applyMap = (targetArr, srcArr, fields) => {
           const map = {};
           (srcArr || []).forEach((it) => { map[Number(it.no)] = it; });
@@ -602,10 +699,13 @@
         applyMap(teamDetail.pbb, draft.data.pbb, ['j1', 'j2']);
         applyMap(teamDetail.danton, draft.data.danton, ['j1', 'j2']);
         teamDetail.pengurangan.forEach((pItem) => {
-          if (pItem.isWaktuOtomatis || pItem.isFormula) return;
+          const rule = getRuleMeta(pItem.no);
+          const isDqRule = Boolean(pItem.isDiskualifikasi || (rule && rule.type === 'dq'));
+          if (!isDqRule && isPenaltyReadOnly(pItem, rule)) return;
           const found = (draft.data.pengurangan || []).find((x) => Number(x.no) === Number(pItem.no));
           if (found) pItem.poin = found.poin;
         });
+        draftRestored = hasAnyChanges();
       }
 
       isLoadingDetail = false;
@@ -629,8 +729,12 @@
       renderPenalties();
       syncDirtyState(false);
       updateAllSummaries();
-      applyLockUI();
+      applyLockUI(true);
       showMainPanel('ready');
+
+      if (draftRestored) {
+        API.toast('Draft perubahan belum tersimpan dipulihkan.', 'warn', 3000);
+      }
     } catch (err) {
       if (reqId !== detailReqSeq) return;
       isLoadingDetail = false;
@@ -639,7 +743,7 @@
       isLocked = false;
       updateWaktuHeaderUI();
       updateSavedStatusUI();
-      applyLockUI();
+      applyLockUI(true);
       showMainPanel('empty');
       API.toast((err && err.message) || 'Gagal memuat lembar penilaian.', 'error', 3600);
     }
@@ -667,7 +771,8 @@
         const scores = groups[tierKey] || [];
         html += '<td class="cell-tier cell-tier-' + tierLower + '"><div class="score-btn-group">';
         scores.forEach((sc) => {
-          const isActive = hasValue(currentVal) && Number(currentVal) === Number(sc);
+          const isActive = hasValue(currentVal) && Number(currentVal) === Number(sc) &&
+            (!activeTier || tierKey === activeTier);
           html += '<button type="button" class="score-btn ' + meta.className + (isActive ? ' active' : '') + '" ' +
             'data-juri="' + juriKey + '" ' +
             'data-section="' + section + '" ' +
@@ -685,20 +790,23 @@
 
   function renderMatrix(juriKey, container) {
     if (!teamDetail || !container) return;
+    const totalCols = 2 + TIER_ORDER.length;
+    const tierThs = TIER_ORDER.map((tierKey) => {
+      const tierLower = String(tierKey).toLowerCase();
+      const lbl = TIER_HEADER_LABELS[tierKey] || tierKey;
+      return '<th class="th-tier-' + tierLower + '">' + API.esc(lbl) + '</th>';
+    }).join('');
+
     let html = '<table class="matrix-table"><thead><tr>' +
       '<th>NO</th>' +
       '<th class="col-aba">ABA-ABA / MATERI PENILAIAN</th>' +
-      '<th class="th-tier-0">0</th>' +
-      '<th class="th-tier-k">K (KURANG)</th>' +
-      '<th class="th-tier-c">C (CUKUP)</th>' +
-      '<th class="th-tier-b">B (BAIK)</th>' +
-      '<th class="th-tier-sb">SB</th>' +
+      tierThs +
       '</tr></thead><tbody>';
 
-    html += '<tr class="matrix-section-row"><td colspan="7">A. PBB (' + teamDetail.pbb.length + ' Gerakan)</td></tr>';
+    html += '<tr class="matrix-section-row"><td colspan="' + totalCols + '">A. PBB (' + teamDetail.pbb.length + ' Gerakan)</td></tr>';
     html += buildMatrixRowsHtml(juriKey, 'pbb', teamDetail.pbb);
 
-    html += '<tr class="matrix-section-row"><td colspan="7">B. DANTON (' + teamDetail.danton.length + ' Aspek)</td></tr>';
+    html += '<tr class="matrix-section-row"><td colspan="' + totalCols + '">B. DANTON (' + teamDetail.danton.length + ' Aspek)</td></tr>';
     html += buildMatrixRowsHtml(juriKey, 'danton', teamDetail.danton);
 
     html += '</tbody></table>';
@@ -706,7 +814,7 @@
   }
 
   function setScoreValue(juriKey, section, no, scoreVal, chosenTier) {
-    if (!teamDetail || isLoadingDetail || isLocked) return;
+    if (!teamDetail || isLoadingDetail || isLocked || isSaving || isLockActionBusy) return;
     const arr = section === 'danton' ? teamDetail.danton : teamDetail.pbb;
     const item = arr.find((x) => Number(x.no) === Number(no));
     if (!item) return;
@@ -718,7 +826,9 @@
     if (row) {
       let activeTier = chosenTier || null;
       row.querySelectorAll('.score-btn').forEach((btn) => {
-        const active = Number(btn.dataset.score) === Number(scoreVal);
+        const sameScore = Number(btn.dataset.score) === Number(scoreVal);
+        const sameTier = !chosenTier || btn.dataset.tier === String(chosenTier);
+        const active = sameScore && sameTier;
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-pressed', String(active));
         if (active && btn.dataset.tier) activeTier = btn.dataset.tier;
@@ -733,36 +843,55 @@
     updateAllSummaries();
   }
 
-  function handleResetTab(juriKey) {
-    if (!teamDetail || !serverSnapshot || isSaving || isLoadingDetail || isLocked) return;
-    const key = juriKey === 'j2' ? 'j2' : 'j1';
-    const label = key === 'j1' ? 'Juri 1' : 'Juri 2';
+  function handleResetTab(tabKey) {
+    if (!teamDetail || !serverSnapshot || isSaving || isLockActionBusy || isLoadingDetail || isLocked) return;
 
-    if (!hasTabChanges(key)) {
-      API.toast('Tidak ada perubahan sementara pada ' + label + '.', 'warn', 2400);
-      return;
-    }
-
-    if (!window.confirm('Batalkan semua perubahan sementara pada ' + label + ' dan kembalikan ke nilai tersimpan terakhir?')) {
-      return;
-    }
-
-    const restoreSection = (curArr, snapArr) => {
+    let label = '';
+    if (tabKey === 'minus') {
+      label = 'Pengurangan Poin';
+      if (!hasPenaltyChanges()) {
+        API.toast('Tidak ada perubahan sementara pada ' + label + '.', 'warn', 2400);
+        return;
+      }
+      if (!window.confirm('Batalkan semua perubahan sementara pada ' + label + ' dan kembalikan ke nilai tersimpan terakhir?')) {
+        return;
+      }
       const snapMap = {};
-      (snapArr || []).forEach((it) => { snapMap[Number(it.no)] = it; });
-      (curArr || []).forEach((it) => {
+      (serverSnapshot.pengurangan || []).forEach((it) => { snapMap[Number(it.no)] = it; });
+      teamDetail.pengurangan.forEach((it) => {
+        const rule = getRuleMeta(it.no);
+        const isDqRule = Boolean(it.isDiskualifikasi || (rule && rule.type === 'dq'));
+        if (!isDqRule && isPenaltyReadOnly(it, rule)) return;
         const snap = snapMap[Number(it.no)];
-        const val = snap ? snap[key] : '';
-        it[key] = val === '' ? '' : Number(val);
+        it.poin = snap ? snap.poin : '';
       });
-    };
+      renderPenalties();
+    } else {
+      const key = tabKey === 'j2' ? 'j2' : 'j1';
+      label = key === 'j1' ? 'Juri 1' : 'Juri 2';
+      if (!hasTabChanges(key)) {
+        API.toast('Tidak ada perubahan sementara pada ' + label + '.', 'warn', 2400);
+        return;
+      }
+      if (!window.confirm('Batalkan semua perubahan sementara pada ' + label + ' dan kembalikan ke nilai tersimpan terakhir?')) {
+        return;
+      }
+      const restoreSection = (curArr, snapArr) => {
+        const snapMap = {};
+        (snapArr || []).forEach((it) => { snapMap[Number(it.no)] = it; });
+        (curArr || []).forEach((it) => {
+          const snap = snapMap[Number(it.no)];
+          const val = snap ? snap[key] : '';
+          it[key] = val === '' ? '' : Number(val);
+        });
+      };
+      restoreSection(teamDetail.pbb, serverSnapshot.pbb);
+      restoreSection(teamDetail.danton, serverSnapshot.danton);
+      renderMatrix(key, key === 'j1' ? matrixJ1Wrap : matrixJ2Wrap);
+    }
 
-    restoreSection(teamDetail.pbb, serverSnapshot.pbb);
-    restoreSection(teamDetail.danton, serverSnapshot.danton);
-
-    renderMatrix(key, key === 'j1' ? matrixJ1Wrap : matrixJ2Wrap);
     updateAllSummaries();
-    applyLockUI();
+    syncDisabledStates();
 
     if (hasAnyChanges()) {
       markDirty(true, false);
@@ -794,6 +923,7 @@
 
       const isAuto = Boolean(pItem.isWaktuOtomatis || rule.type === 'auto_timer');
       const isDq = Boolean(pItem.isDiskualifikasi || rule.type === 'dq');
+      const isFormulaOnly = !isAuto && !isDq && Boolean(pItem.isFormula);
 
       let controlsHtml = '';
       let pointDisplay = '0';
@@ -808,8 +938,14 @@
         controlsHtml = '<span class="badge ' + (isActive ? 'badge-danger' : 'badge-ok') + ' tabular">' +
           (isActive ? ('+' + overDetik + ' detik dari timer') : 'Otomatis dari timer') +
           '</span>';
+      } else if (isFormulaOnly) {
+        const val = Number(pItem.poin) || 0;
+        isActive = val !== 0;
+        pointDisplay = isActive ? String(val > 0 ? -Math.abs(val) : val) : '0';
+        controlsHtml = '<span class="badge badge-neutral">Otomatis</span>';
       } else if (isDq) {
-        const dqOn = String(pItem.poin || '').toUpperCase() === 'DQ';
+        const rawStr = String(pItem.poin || '').trim().toUpperCase();
+        const dqOn = rawStr === 'DQ' || rawStr === 'DISKUALIFIKASI';
         isActive = dqOn;
         pointDisplay = dqOn ? 'DQ' : '0';
         controlsHtml =
@@ -822,7 +958,9 @@
         isActive = currentTotal !== 0;
         pointDisplay = isActive ? String(-Math.abs(currentTotal)) : '0';
 
-        const quickCounts = Array.isArray(rule.quickCounts) ? rule.quickCounts : (rule.type === 'per_unit' ? [0, 1, 2, 3, 5] : [0, 1]);
+        const quickCounts = Array.isArray(rule.quickCounts)
+          ? rule.quickCounts
+          : (rule.type === 'per_unit' ? [0, 1, 2, 3, 5] : [0, 1]);
         controlsHtml = quickCounts.map((cnt) => {
           const isBtnActive = currentCount === cnt;
           const cls = isBtnActive ? (cnt === 0 ? 'active-zero' : 'active') : '';
@@ -838,7 +976,7 @@
       }
 
       return (
-        '<div class="penalty-row ' + (isAuto ? 'is-auto ' : '') + (isActive ? 'is-active' : '') + '" data-pno="' + pItem.no + '">' +
+        '<div class="penalty-row ' + ((isAuto || isFormulaOnly) ? 'is-auto ' : '') + (isActive ? 'is-active' : '') + '" data-pno="' + pItem.no + '">' +
           '<div class="penalty-no">' + pItem.no + '</div>' +
           '<div class="penalty-info">' +
             '<div class="penalty-name">' + API.esc(pItem.nama || rule.nama) + '</div>' +
@@ -912,11 +1050,13 @@
    * AKSI SIMPAN NILAI, WAKTU & EXPORT PDF
    * ============================================================ */
   async function handleSaveAll() {
-    if (!teamDetail || isSaving || isLoadingDetail || isLocked) return;
+    if (!teamDetail || isSaving || isLockActionBusy || isLoadingDetail || isLocked) return;
 
     const targetLevel = currentLevel;
     const targetNo = teamDetail.no;
+    const warnUnsavedWaktu = hasUnsavedWaktuChange();
 
+    clearTimeout(draftTimer);
     isSaving = true;
     applyLockUI();
     if (saveAllSpinner) saveAllSpinner.classList.remove('hidden');
@@ -930,7 +1070,7 @@
         pbb: teamDetail.pbb.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
         danton: teamDetail.danton.map((x) => ({ no: x.no, j1: x.j1, j2: x.j2 })),
         pengurangan: teamDetail.pengurangan
-          .filter((x) => !x.isFormula && !x.isWaktuOtomatis)
+          .filter((x) => !isPenaltyReadOnly(x))
           .map((x) => ({ no: x.no, poin: x.poin }))
       };
 
@@ -942,11 +1082,12 @@
         return;
       }
 
+      const hasServerTotal = res.totals && res.totals.totalNilai !== undefined && res.totals.totalNilai !== null;
       teams = teams.map((tm) => {
         if (Number(tm.no) !== Number(targetNo)) return tm;
         return Object.assign({}, tm, {
           sudahNilai: true,
-          totalNilai: (res.totals && res.totals.totalNilai) || tm.totalNilai
+          totalNilai: hasServerTotal ? res.totals.totalNilai : tm.totalNilai
         });
       });
 
@@ -957,7 +1098,8 @@
       if (activeSameTeam) {
         if (res.totals) teamDetail.totals = res.totals;
         if (res.waktu) teamDetail.waktu = res.waktu;
-        isLocked = true;
+        isLocked = (typeof res.isLocked === 'boolean') ? res.isLocked : true;
+        teamDetail.isLocked = isLocked;
         serverSnapshot = captureSnapshot(teamDetail);
         markDirty(false, false);
         updateSavedStatusUI();
@@ -967,7 +1109,11 @@
         applyLockUI();
       }
 
-      API.toast(res.message || 'Nilai berhasil disimpan & terkunci.', 'ok', 2800);
+      if (warnUnsavedWaktu) {
+        API.toast('Nilai tersimpan. Perubahan waktu tampil belum disimpan — klik Simpan Waktu bila diperlukan.', 'warn', 4200);
+      } else {
+        API.toast(res.message || 'Nilai berhasil disimpan & terkunci.', 'ok', 2800);
+      }
     } catch (err) {
       API.toast((err && err.message) || 'Gagal menyimpan nilai.', 'error', 3600);
     } finally {
@@ -1004,6 +1150,13 @@
       });
 
       const formatted = parsed.menit + ':' + pad2(parsed.detik);
+      if (currentLevel === targetLevel && res.totals && res.totals.totalNilai !== undefined && res.totals.totalNilai !== null) {
+        teams = teams.map((tm) => {
+          if (Number(tm.no) !== Number(targetNo)) return tm;
+          return Object.assign({}, tm, { totalNilai: res.totals.totalNilai });
+        });
+      }
+
       if (teamDetail && currentLevel === targetLevel && Number(teamDetail.no) === Number(targetNo)) {
         if (res.waktu) {
           teamDetail.waktu = res.waktu;
@@ -1019,7 +1172,7 @@
         updateWaktuHeaderUI();
         renderPenalties();
         updateAllSummaries();
-        applyLockUI();
+        syncDisabledStates();
       }
 
       API.toast(res.message || ('Waktu diperbarui: ' + formatted), 'ok', 2600);
@@ -1028,12 +1181,17 @@
     } finally {
       isSavingWaktu = false;
       if (saveWaktuBtn) saveWaktuBtn.textContent = 'Simpan Waktu';
-      setWaktuControlsEnabled(Boolean(teamDetail && !isLoadingDetail));
+      setWaktuControlsEnabled(true);
     }
   }
 
   async function handleExportPdf() {
     if (!teamDetail || isExportingPdf || isLoadingDetail) return;
+    if ((isDirty || hasUnsavedWaktuChange()) &&
+      !window.confirm('Ada perubahan belum disimpan. PDF akan menggunakan data terakhir di server. Lanjutkan?')) {
+      return;
+    }
+
     isExportingPdf = true;
     exportPdfBtn.disabled = true;
     pdfSpinner.classList.remove('hidden');
@@ -1066,6 +1224,7 @@
   }
 
   document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (currentTab !== 'j1' && currentTab !== 'j2') return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA')) return;
@@ -1099,14 +1258,14 @@
       e.preventDefault();
       const prevBtns = Array.from(allRows[rowIdx - 1].querySelectorAll('.score-btn'));
       focusMatrixButton(prevBtns[Math.min(colIdx, prevBtns.length - 1)]);
-    } else if (e.key === 'Enter' && !isLocked) {
+    } else if (e.key === 'Enter' && !isLocked && !isSaving && !isLockActionBusy) {
       e.preventDefault();
       setScoreValue(focusedBtn.dataset.juri, focusedBtn.dataset.section, focusedBtn.dataset.no, focusedBtn.dataset.score, focusedBtn.dataset.tier);
       if (rowIdx < allRows.length - 1) {
         const nextBtns = Array.from(allRows[rowIdx + 1].querySelectorAll('.score-btn'));
         focusMatrixButton(nextBtns[Math.min(colIdx, nextBtns.length - 1)]);
       }
-    } else if (!isLocked) {
+    } else if (!isLocked && !isSaving && !isLockActionBusy) {
       const k = e.key.toUpperCase();
       let targetTier = null;
       if (k === '0') targetTier = '0';
@@ -1132,17 +1291,16 @@
   levelBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const nextLvl = btn.dataset.level;
-      if (nextLvl && nextLvl !== currentLevel) {
-        if (isDirty && !window.confirm('Ada perubahan belum disimpan. Pindah tingkat sekarang?')) return;
-        loadTeams(nextLvl, false);
-      }
+      if (!nextLvl || nextLvl === currentLevel) return;
+      if (!confirmLeaveIfDirty('Ada perubahan belum disimpan. Pindah tingkat sekarang?')) return;
+      loadTeams(nextLvl, false);
     });
   });
 
   teamSelect.addEventListener('change', () => {
     const no = Number(teamSelect.value);
     if (!no) return;
-    if (isDirty && !window.confirm('Ada perubahan belum disimpan. Pindah tim sekarang?')) {
+    if (!confirmLeaveIfDirty('Ada perubahan belum disimpan. Pindah tim sekarang?')) {
       if (teamDetail) teamSelect.value = String(teamDetail.no);
       return;
     }
@@ -1172,35 +1330,66 @@
 
   document.addEventListener('click', (e) => {
     const unlockBtn = e.target.closest('#unlockBtn');
-    if (unlockBtn && teamDetail && !isLoadingDetail) {
+    if (unlockBtn && teamDetail && !isLoadingDetail && !isSaving && !isLockActionBusy) {
       if (!window.confirm('Buka kunci nilai tim No. ' + pad2(teamDetail.no) + ' agar bisa diedit?')) return;
-      unlockBtn.disabled = true;
-      API.unlockNilai(currentLevel, teamDetail.no)
+
+      const targetLevel = currentLevel;
+      const targetNo = teamDetail.no;
+      const reqId = detailReqSeq;
+      isLockActionBusy = true;
+      applyLockUI();
+
+      API.unlockNilai(targetLevel, targetNo)
         .then((res) => {
-          isLocked = false;
-          applyLockUI();
+          if (currentLevel === targetLevel && detailReqSeq === reqId && teamDetail && Number(teamDetail.no) === Number(targetNo)) {
+            isLocked = false;
+            teamDetail.isLocked = false;
+            syncDirtyState(false);
+          }
           API.toast(res.message || 'Kunci nilai dibuka.', 'ok', 2600);
         })
         .catch((err) => {
-          unlockBtn.disabled = false;
           API.toast((err && err.message) || 'Gagal membuka kunci.', 'error', 3400);
+        })
+        .finally(() => {
+          isLockActionBusy = false;
+          applyLockUI();
         });
       return;
     }
 
     const deleteBtn = e.target.closest('#deleteNilaiBtn');
-    if (deleteBtn && teamDetail && !isLoadingDetail) {
+    if (deleteBtn && teamDetail && !isLoadingDetail && !isSaving && !isLockActionBusy) {
       if (!window.confirm('Yakin HAPUS semua nilai tim No. ' + pad2(teamDetail.no) + ' (' + teamDetail.nama + ')?')) return;
-      deleteBtn.disabled = true;
-      API.deleteNilaiJuri(currentLevel, teamDetail.no, 'all')
-        .then((res) => {
-          isLocked = false;
-          API.clearDraft(currentLevel, teamDetail.no);
+
+      const targetLevel = currentLevel;
+      const targetNo = teamDetail.no;
+      const reqId = detailReqSeq;
+      isLockActionBusy = true;
+      applyLockUI();
+
+      API.deleteNilaiJuri(targetLevel, targetNo, 'all')
+        .then(async (res) => {
+          API.clearDraft(targetLevel, targetNo);
+          if (currentLevel === targetLevel) {
+            teams = teams.map((tm) => {
+              if (Number(tm.no) !== Number(targetNo)) return tm;
+              return Object.assign({}, tm, { sudahNilai: false, totalNilai: 0 });
+            });
+            populateTeamSelect(teamDetail && Number(teamDetail.no) === Number(targetNo) ? targetNo : teamSelect.value);
+            updateNavButtons();
+          }
           API.toast(res.message || 'Nilai berhasil dihapus.', 'ok', 2800);
-          loadTeamDetail(currentLevel, teamDetail.no);
+          isLockActionBusy = false;
+          if (currentLevel === targetLevel && detailReqSeq === reqId && teamDetail && Number(teamDetail.no) === Number(targetNo)) {
+            await loadTeamDetail(targetLevel, targetNo);
+          } else {
+            applyLockUI();
+          }
         })
         .catch((err) => {
-          deleteBtn.disabled = false;
+          isLockActionBusy = false;
+          applyLockUI();
           API.toast((err && err.message) || 'Gagal menghapus nilai.', 'error', 3400);
         });
       return;
@@ -1208,7 +1397,7 @@
 
     const scoreBtn = e.target.closest('.score-btn');
     if (scoreBtn) {
-      if (isLocked) return;
+      if (isLocked || isSaving || isLockActionBusy) return;
       setScoreValue(scoreBtn.dataset.juri, scoreBtn.dataset.section, scoreBtn.dataset.no, scoreBtn.dataset.score, scoreBtn.dataset.tier);
       focusMatrixButton(scoreBtn);
       return;
@@ -1234,37 +1423,62 @@
     }
 
     const pqBtn = e.target.closest('.penalty-qbtn');
-    if (pqBtn && teamDetail && !isLoadingDetail && !isLocked) {
+    if (pqBtn && teamDetail && !isLoadingDetail && !isLocked && !isSaving && !isLockActionBusy) {
       const pno = Number(pqBtn.dataset.pno);
       const pItem = teamDetail.pengurangan.find((x) => Number(x.no) === pno);
       if (!pItem) return;
 
-      if (pqBtn.dataset.ptype === 'dq') {
-        pItem.poin = pqBtn.dataset.val === 'DQ' ? 'DQ' : '';
+      const ptype = pqBtn.dataset.ptype;
+      let restoreSelector = '';
+
+      if (ptype === 'dq') {
+        const nextVal = pqBtn.dataset.val === 'DQ' ? 'DQ' : '';
+        pItem.poin = nextVal;
+        restoreSelector = '.penalty-qbtn[data-pno="' + pno + '"][data-ptype="dq"][data-val="' + nextVal + '"]';
       } else {
         const unit = Math.abs(Number(pqBtn.dataset.unit) || 10);
         const count = Math.max(0, parseInt(pqBtn.dataset.count, 10) || 0);
         pItem.poin = count === 0 ? '' : -(count * unit);
+        restoreSelector = '.penalty-qbtn[data-pno="' + pno + '"][data-ptype="count"][data-count="' + count + '"]';
       }
+
       syncDirtyState(true);
       renderPenalties();
       updateAllSummaries();
-      applyLockUI();
+      syncDisabledStates();
+
+      if (restoreSelector && penaltyListContainer) {
+        const restored = penaltyListContainer.querySelector(restoreSelector);
+        if (restored && !restored.disabled) restored.focus();
+      }
     }
   });
 
   penaltyListContainer.addEventListener('input', (e) => {
-    if (isLocked) return;
+    if (isLocked || isSaving || isLockActionBusy) return;
     const inp = e.target.closest('.penalty-manual-input');
     if (!inp || !teamDetail || isLoadingDetail) return;
+
+    const raw = inp.value;
+    const parsed = parseInt(raw, 10);
+    let count = isNaN(parsed) ? 0 : parsed;
+    if (count < 0) {
+      count = 0;
+      inp.value = '0';
+    } else if (count > 99) {
+      count = 99;
+      inp.value = '99';
+    }
+
     const pno = Number(inp.dataset.pno);
     const unit = Math.abs(Number(inp.dataset.unit) || 10);
-    const count = Math.max(0, Math.min(99, parseInt(inp.value, 10) || 0));
     const pItem = teamDetail.pengurangan.find((x) => Number(x.no) === pno);
     if (!pItem) return;
+
     pItem.poin = count === 0 ? '' : -(count * unit);
     syncDirtyState(true);
     updateAllSummaries();
+
     const row = inp.closest('.penalty-row');
     if (row) {
       row.classList.toggle('is-active', count > 0);
@@ -1283,6 +1497,13 @@
       const parsed = parseWaktuText(waktuInput.value);
       if (parsed.valid) applyWaktuBoxState(parsed.totalDetik);
     });
+    waktuInput.addEventListener('blur', () => {
+      const parsed = parseWaktuText(waktuInput.value);
+      if (parsed.valid) {
+        waktuInput.value = formatTimeMMSS(parsed.totalDetik);
+        applyWaktuBoxState(parsed.totalDetik);
+      }
+    });
     waktuInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -1295,19 +1516,22 @@
   if (exportPdfBtn) exportPdfBtn.addEventListener('click', handleExportPdf);
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => {
-      if (isDirty && !window.confirm('Ada perubahan belum disimpan. Muat ulang data dari server?')) return;
+      if (!confirmLeaveIfDirty('Ada perubahan belum disimpan. Muat ulang data dari server?')) return;
       loadTeams(currentLevel, true, teamDetail ? teamDetail.no : null);
     });
   }
   if (logoutBtn) {
     logoutBtn.addEventListener('click', () => {
-      if (isDirty && !window.confirm('Ada perubahan belum disimpan. Keluar sekarang?')) return;
+      if (!confirmLeaveIfDirty('Ada perubahan belum disimpan. Keluar sekarang?')) return;
       API.logout();
     });
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (isDirty) {
+    if (isDirty && !isLocked && !isSaving) {
+      saveDraftNow();
+    }
+    if (isDirty || hasUnsavedWaktuChange()) {
       e.preventDefault();
       e.returnValue = '';
     }
