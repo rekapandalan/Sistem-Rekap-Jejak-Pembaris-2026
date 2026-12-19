@@ -29,16 +29,16 @@
         <h1 id="headerSchoolName" class="rekap-school-name">Memuat tim...</h1>
         <div class="rekap-status-line">
           <span class="status-rekap-label">
-            Status Rekap: <strong id="teamSaveStatus">0 / 2 Form Tersimpan</strong>
+            Status Rekap: <strong id="teamSaveStatus" aria-live="polite">0 / 2 Form Tersimpan</strong>
           </span>
-          <span id="draftBadge" class="badge badge-warn hidden">Perubahan belum disimpan</span>
+          <span id="draftBadge" class="badge badge-warn hidden" aria-live="polite">Perubahan belum disimpan</span>
         </div>
       </div>
     </div>
 
     <!-- Tengah: 1 Card Waktu Tampil Tunggal Minimalis -->
     <div id="waktuBox" class="waktu-box is-idle" aria-label="Waktu Tampil Tim">
-      <span class="waktu-box-label">WAKTU TAMPIL (MAX 6:00)</span>
+      <span id="waktuBoxLabel" class="waktu-box-label">WAKTU TAMPIL (MAX 6:00)</span>
       <div class="waktu-box-controls">
         <input
           type="text"
@@ -49,7 +49,7 @@
           maxlength="5"
           inputmode="numeric"
           autocomplete="off"
-          aria-label="Waktu tampil format menit:detik"
+          aria-label="Waktu tampil format menit:detik (contoh 4:23 atau 423)"
           disabled
         >
         <button type="button" id="saveWaktuBtn" class="waktu-save-btn" disabled>Simpan Waktu</button>
@@ -101,19 +101,19 @@
        ===================================================== -->
   <nav class="sheet-tabs-wrap" aria-label="Tab Penilaian">
     <div class="sheet-tabs" role="tablist">
-      <button type="button" class="sheet-tab active" data-tab="j1" role="tab" aria-selected="true">
+      <button type="button" id="tabBtnJ1" class="sheet-tab active" data-tab="j1" role="tab" aria-selected="true" aria-controls="panelJ1">
         <span id="tabJ1Label">PBB &amp; Danton &bull; J1</span>
         <span id="tabJ1Count" class="tab-count tabular">0/0</span>
       </button>
-      <button type="button" class="sheet-tab" data-tab="j2" role="tab" aria-selected="false">
+      <button type="button" id="tabBtnJ2" class="sheet-tab" data-tab="j2" role="tab" aria-selected="false" aria-controls="panelJ2">
         <span id="tabJ2Label">PBB &amp; Danton &bull; J2</span>
         <span id="tabJ2Count" class="tab-count tabular">0/0</span>
       </button>
-      <button type="button" class="sheet-tab" data-tab="minus" role="tab" aria-selected="false">
+      <button type="button" id="tabBtnMinus" class="sheet-tab" data-tab="minus" role="tab" aria-selected="false" aria-controls="panelMinus">
         <span>Pengurangan Poin</span>
         <span id="tabMinusCount" class="tab-count tabular">0</span>
       </button>
-      <button type="button" class="sheet-tab" data-tab="rekap" role="tab" aria-selected="false">
+      <button type="button" id="tabBtnRekap" class="sheet-tab" data-tab="rekap" role="tab" aria-selected="false" aria-controls="panelRekap">
         <span>Rekap Nilai</span>
         <span id="tabRekapTotal" class="tab-count tabular">0</span>
       </button>
@@ -128,7 +128,7 @@
     <!-- State Kosong / Loading -->
     <div id="loadingPanel" class="panel-card">
       <div class="empty-state">
-        <span class="spinner spinner-dark" style="display:inline-block;margin-bottom:10px;"></span>
+        <span class="spinner spinner-dark" style="display:inline-block;margin-bottom:10px;" aria-hidden="true"></span>
         <strong>Memuat lembar penilaian...</strong>
         Mohon tunggu sebentar.
       </div>
@@ -141,9 +141,11 @@
       </div>
     </div>
 
+    <!-- Banner Status Kunci / Aksi Edit (Tampil di semua tab saat tim siap) -->
+    <div id="lockActionBar" class="lock-action-bar hidden" role="status" aria-live="polite"></div>
+
     <!-- TAB 1: PBB & DANTON JURI 1 -->
-    <section id="panelJ1" class="panel-card hidden" role="tabpanel" aria-label="Penilaian Juri 1">
-      <!-- Bar judul terpisah agar ikut tergulung saat scroll (Opsi A) -->
+    <section id="panelJ1" class="panel-card hidden" role="tabpanel" aria-labelledby="tabBtnJ1">
       <div class="panel-header">
         <div class="panel-header-info">
           <h2 id="headingJ1">PBB &amp; Danton &bull; Juri 1</h2>
@@ -158,7 +160,6 @@
         </div>
       </div>
 
-      <!-- Tabel nilai dengan thead sticky di atas layar -->
       <div id="matrixJ1Wrap" class="matrix-wrap"></div>
 
       <div class="panel-footer">
@@ -171,8 +172,7 @@
     </section>
 
     <!-- TAB 2: PBB & DANTON JURI 2 -->
-    <section id="panelJ2" class="panel-card hidden" role="tabpanel" aria-label="Penilaian Juri 2">
-      <!-- Bar judul terpisah agar ikut tergulung saat scroll (Opsi A) -->
+    <section id="panelJ2" class="panel-card hidden" role="tabpanel" aria-labelledby="tabBtnJ2">
       <div class="panel-header">
         <div class="panel-header-info">
           <h2 id="headingJ2">PBB &amp; Danton &bull; Juri 2</h2>
@@ -187,7 +187,6 @@
         </div>
       </div>
 
-      <!-- Tabel nilai dengan thead sticky di atas layar -->
       <div id="matrixJ2Wrap" class="matrix-wrap"></div>
 
       <div class="panel-footer">
@@ -200,13 +199,18 @@
     </section>
 
     <!-- TAB 3: PENGURANGAN POIN (1 KOLOM PENUH) -->
-    <section id="panelMinus" class="panel-card hidden" role="tabpanel" aria-label="Pengurangan Poin">
+    <section id="panelMinus" class="panel-card hidden" role="tabpanel" aria-labelledby="tabBtnMinus">
       <div class="panel-header">
         <div class="panel-header-info">
           <h2>Pengurangan Poin</h2>
           <span class="panel-subtitle">Pilih jumlah pelanggaran (1 kolom penuh, urut 1–10). Poin #7 otomatis dari timer.</span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
+        <div class="panel-header-actions">
+          <button type="button" id="resetMinusBtn" class="btn btn-sm btn-reset-tab" data-action="reset-tab" data-juri="minus" title="Batalkan perubahan sementara pengurangan poin">
+            Reset
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="save-all">Simpan Nilai</button>
+        </div>
       </div>
 
       <div id="penaltyListContainer" class="penalty-list"></div>
@@ -226,7 +230,7 @@
     </section>
 
     <!-- TAB 4: REKAP NILAI -->
-    <section id="panelRekap" class="hidden" role="tabpanel" aria-label="Rekap Nilai Akhir">
+    <section id="panelRekap" class="hidden" role="tabpanel" aria-labelledby="tabBtnRekap">
       <div class="rekap-summary-grid">
         <!-- 1 Card Besar TOTAL NILAI AKHIR -->
         <div id="grandTotalCard" class="grand-total-card">
